@@ -13,6 +13,16 @@ import { lazy } from "react";
 
 const games = [
         {
+                slug: "fake-fact",
+                title: "Фейк-факт",
+                description: "Вигадай правдоподібну брехню до реального дикого факту та обмани друзів у стилі Fibbage!",
+                emoji: "🧨",
+                minPlayers: 3,
+                maxPlayers: 10,
+                tags: ["мультиплеєр", "компанія", "блеф", "вікторина"],
+                component: lazy(() => import("./fake-fact/index.jsx")),
+        },
+        {
                 slug: "mafia",
                 title: "Мафія",
                 description: "Мультиплеєрна гра на дедукцію. Мирні vs Мафія — кожен на своєму пристрої, реальний час.",
