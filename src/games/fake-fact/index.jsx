@@ -44,11 +44,28 @@ function normalizeText(str) {
     .trim();
 }
 
+function cleanSubmittedText(str) {
+  return String(str || "").trim().replace(/\.+$/, "").trim();
+}
+
+function formatVoteOption(str) {
+  const cleaned = cleanSubmittedText(str);
+  if (!cleaned) return "";
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 function isTruthMatch(inputText, fact) {
   const norm = normalizeText(inputText);
   if (!norm || !fact) return false;
   const targets = [fact.answer, ...(fact.aliases || [])].map(normalizeText).filter(Boolean);
   return targets.some((t) => t === norm);
+}
+
+function isAutoFakeMatch(inputText, fact) {
+  const norm = normalizeText(inputText);
+  if (!norm || !fact) return false;
+  const autoList = (fact.autoFakes || []).map(normalizeText).filter(Boolean);
+  return autoList.some((t) => t === norm);
 }
 
 function createFreshPlayer(name) {
@@ -473,6 +490,127 @@ function LeaveButtonPortal({ isHost, leaveRoom }) {
   );
 }
 
+function ReadyFooter({
+  players,
+  hostName,
+  playerName,
+  isHost,
+  readyMap,
+  onToggleReady,
+  hostButtonLabel,
+  onHostNext,
+}) {
+  const [toggling, setToggling] = useState(false);
+  const otherPlayers = (players || []).filter((p) => p.name !== hostName);
+  const readyCount = otherPlayers.filter((p) => Boolean(readyMap?.[p.name])).length;
+  const allOthersReady = otherPlayers.length > 0 && readyCount === otherPlayers.length;
+  const amIReady = Boolean(readyMap?.[playerName]);
+
+  async function handlePlayerToggle() {
+    if (toggling) return;
+    setToggling(true);
+    await onToggleReady(!amIReady);
+    setToggling(false);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {otherPlayers.length > 0 && (
+        <div
+          style={{
+            ...cardStyle,
+            padding: "12px 14px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            border: allOthersReady
+              ? "1px solid rgba(16,185,129,0.45)"
+              : "1px solid var(--bg3)",
+            background: allOthersReady
+              ? "linear-gradient(135deg, rgba(16,185,129,0.1), var(--bg2))"
+              : "var(--bg2)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <span style={labelStyle}>Ознайомились</span>
+            <span
+              style={{
+                fontSize: "0.82rem",
+                fontWeight: 800,
+                color: allOthersReady ? "#34d399" : "var(--accent2)",
+              }}
+            >
+              {allOthersReady
+                ? `✅ Усі готові (${readyCount}/${otherPlayers.length})`
+                : `${readyCount} / ${otherPlayers.length}`}
+            </span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {otherPlayers.map((p) => {
+              const ready = Boolean(readyMap?.[p.name]);
+              return (
+                <span
+                  key={p.name}
+                  style={{
+                    fontSize: "0.8rem",
+                    fontWeight: 600,
+                    padding: "4px 10px",
+                    borderRadius: 999,
+                    background: ready ? "rgba(16,185,129,0.18)" : "var(--bg3)",
+                    color: ready ? "#34d399" : "var(--text2)",
+                    border: ready ? "1px solid rgba(16,185,129,0.35)" : "1px solid transparent",
+                  }}
+                >
+                  {ready ? "✓ " : "⋯ "}
+                  {p.name}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {isHost ? (
+        <button
+          className="btn-primary"
+          onClick={onHostNext}
+          style={{
+            minHeight: 54,
+            ...(allOthersReady
+              ? {
+                background: "linear-gradient(135deg, #10b981, #059669)",
+                boxShadow: "0 6px 20px rgba(16,185,129,0.28)",
+              }
+              : {}),
+          }}
+        >
+          {hostButtonLabel}
+          {allOthersReady ? " (усі готові ✓)" : ""}
+        </button>
+      ) : (
+        <button
+          className={amIReady ? "btn-secondary" : "btn-primary"}
+          onClick={handlePlayerToggle}
+          disabled={toggling}
+          style={{
+            minHeight: 52,
+            ...(amIReady
+              ? {
+                background: "rgba(16,185,129,0.14)",
+                border: "1px solid rgba(16,185,129,0.45)",
+                color: "#6ee7b7",
+                fontWeight: 700,
+              }
+              : {}),
+          }}
+        >
+          {amIReady ? "✅ Готовий! Чекаємо ведучого..." : "✓ Далі"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ─── ЕКРАНИ ГРИ ───────────────────────────────────────────────────────────────
 
 function JoinScreen({ playerName, setPlayerName, codeInput, setCodeInput, onCreate, onJoin, error, busy }) {
@@ -566,7 +704,7 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings
     navigator.clipboard?.writeText(roomCode).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   function toggleCategory(catId) {
@@ -805,7 +943,7 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings
   );
 }
 
-function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvance }) {
+function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onSetEditing, onForceAdvance }) {
   const round = gameState.round;
   const players = gameState.players || [];
   const submissions = round.submissions || {};
@@ -814,26 +952,46 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
   const [text, setText] = useState("");
   const [warn, setWarn] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [editingLocal, setEditingLocal] = useState(false);
+  const hydratedEditRoundRef = useRef("");
 
   // Скидаємо інпут при переході на новий раунд
   useEffect(() => {
     setText("");
     setWarn("");
     setSubmitting(false);
+    setEditingLocal(false);
   }, [round.id]);
 
-  const submittedCount = players.filter((p) => Boolean(submissions[p.name])).length;
+  // Якщо після перезавантаження сторінки гравець був у стані редагування — підставляємо його попередній текст один раз на раунд
+  useEffect(() => {
+    if (mySub?.editing && mySub?.text && hydratedEditRoundRef.current !== round.id) {
+      hydratedEditRoundRef.current = round.id;
+      setText(mySub.isAuto ? "" : mySub.text);
+      setEditingLocal(true);
+    }
+  }, [round.id, mySub?.editing, mySub?.text, mySub?.isAuto]);
+
+  const hasSavedLie = Boolean(mySub?.text);
+  const isEditing = hasSavedLie && (editingLocal || Boolean(mySub?.editing));
+
+  const readyCount = players.filter(
+    (p) => Boolean(submissions[p.name]?.text) && !submissions[p.name]?.editing
+  ).length;
+  const allReadyForAuto = players.length > 0 && readyCount === players.length;
 
   async function handleSend() {
-    const trimmed = text.trim();
-    if (!trimmed || submitting) return;
-    if (isTruthMatch(trimmed, round)) {
+    const cleaned = cleanSubmittedText(text);
+    if (!cleaned || submitting) return;
+    if (isTruthMatch(cleaned, round)) {
       setWarn("😱 Ти вгадав правду! Придумай переконливу брехню, щоб заплутати друзів.");
       return;
     }
+    const matchedAuto = isAutoFakeMatch(cleaned, round);
     setWarn("");
     setSubmitting(true);
-    await onSubmitLie(trimmed, false);
+    await onSubmitLie(cleaned, matchedAuto);
+    setEditingLocal(false);
     setSubmitting(false);
   }
 
@@ -844,10 +1002,30 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
     );
     const available = (round.autoFakes || []).filter((f) => !usedNorms.has(normalizeText(f)));
     const pool = available.length > 0 ? available : round.autoFakes || ["щось дуже секретне"];
-    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const picked = cleanSubmittedText(pool[Math.floor(Math.random() * pool.length)]);
     setWarn("");
     setSubmitting(true);
     await onSubmitLie(picked, true);
+    setEditingLocal(false);
+    setSubmitting(false);
+  }
+
+  function handleStartEdit() {
+    if (!mySub?.text || submitting) return;
+    if (round.phaseEndsAt && round.phaseEndsAt <= Date.now()) return;
+    // Якщо була взята авто-підказка — не підставляємо її в інпут, щоб не можна було перезберегти за очки
+    setText(mySub.isAuto ? "" : mySub.text);
+    setWarn("");
+    setEditingLocal(true);
+    onSetEditing(true, mySub);
+  }
+
+  async function handleCancelEdit() {
+    if (submitting) return;
+    setWarn("");
+    setEditingLocal(false);
+    setSubmitting(true);
+    await onSetEditing(false, mySub);
     setSubmitting(false);
   }
 
@@ -861,7 +1039,7 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
 
       <SyncTimer endsAt={round.phaseEndsAt} totalSeconds={gameState.settings?.writeSeconds || 60} />
 
-      {mySub ? (
+      {hasSavedLie && !isEditing ? (
         <div
           style={{
             ...cardStyle,
@@ -870,25 +1048,35 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
             textAlign: "center",
             display: "flex",
             flexDirection: "column",
-            gap: 8,
+            gap: 10,
           }}
         >
           <div style={{ fontSize: "1.8rem" }}>✅</div>
           <div style={{ fontWeight: 800, color: "#34d399" }}>
             {mySub.isAuto ? "Авто-брехню надіслано!" : "Твою брехню прийнято!"}
           </div>
-          <div style={{ color: "var(--text)", fontStyle: "italic", fontSize: "0.95rem" }}>
-            «{mySub.text}»
+          <div style={{ color: "var(--text)", fontStyle: "italic", fontSize: "0.98rem" }}>
+            «{formatVoteOption(mySub.text)}»
           </div>
           {mySub.isAuto && (
             <div style={{ color: "var(--text2)", fontSize: "0.8rem" }}>
               За авто-підказку очки за обман не нараховуються, але ти можеш отримати +{round.isDouble ? 2000 : 1000} за правду!
             </div>
           )}
+          <button
+            className="btn-secondary"
+            onClick={handleStartEdit}
+            disabled={submitting}
+            style={{ minHeight: 46, fontSize: "0.9rem", marginTop: 2 }}
+          >
+            {mySub.isAuto ? "✍️ Написати власну брехню" : "✏️ Редагувати брехню"}
+          </button>
         </div>
       ) : (
         <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: 12 }}>
-          <label style={labelStyle}>Напиши переконливу або смішну брехню</label>
+          <label style={labelStyle}>
+            {isEditing ? "✏️ Редагування твоєї брехні" : "Напиши переконливу або смішну брехню"}
+          </label>
           <input
             placeholder="Що було на місці ???..."
             value={text}
@@ -899,6 +1087,9 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
             onKeyDown={(e) => e.key === "Enter" && handleSend()}
             maxLength={70}
             autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             style={inputStyle}
           />
           {warn && (
@@ -919,19 +1110,35 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
           <button
             className="btn-primary"
             onClick={handleSend}
-            disabled={!text.trim() || submitting}
+            disabled={!cleanSubmittedText(text) || submitting}
             style={{ minHeight: 50 }}
           >
-            {submitting ? "⏳ Надсилаю..." : "✍️ Надіслати брехню"}
+            {submitting
+              ? "⏳ Зберігаю..."
+              : isEditing
+                ? "💾 Зберегти зміни"
+                : "✍️ Надіслати брехню"}
           </button>
-          <button
-            className="btn-secondary"
-            onClick={handleAutoFake}
-            disabled={submitting}
-            style={{ minHeight: 48, fontSize: "0.9rem" }}
-          >
-            🎲 Підкинути брехню (0 очок за обман)
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              className="btn-secondary"
+              onClick={handleAutoFake}
+              disabled={submitting}
+              style={{ minHeight: 48, fontSize: "0.88rem", flex: 1 }}
+            >
+              🎲 Підкинути брехню (0 за обман)
+            </button>
+            {isEditing && (
+              <button
+                className="btn-secondary"
+                onClick={handleCancelEdit}
+                disabled={submitting}
+                style={{ minHeight: 48, fontSize: "0.88rem", width: "auto", padding: "0 16px" }}
+              >
+                Скасувати
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -939,13 +1146,15 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
       <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={labelStyle}>Готовність</span>
-          <span style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--accent2)" }}>
-            {submittedCount} / {players.length}
+          <span style={{ fontWeight: 700, fontSize: "0.9rem", color: allReadyForAuto ? "#34d399" : "var(--accent2)" }}>
+            {readyCount} / {players.length}
           </span>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {players.map((p) => {
-            const done = Boolean(submissions[p.name]);
+            const sub = submissions[p.name];
+            const pEditing = Boolean(sub?.text && sub?.editing);
+            const done = Boolean(sub?.text && !sub?.editing);
             return (
               <span
                 key={p.name}
@@ -954,17 +1163,30 @@ function WriteScreen({ gameState, playerName, isHost, onSubmitLie, onForceAdvanc
                   fontWeight: 600,
                   padding: "5px 10px",
                   borderRadius: 999,
-                  background: done ? "rgba(16,185,129,0.16)" : "var(--bg3)",
-                  color: done ? "#34d399" : "var(--text2)",
-                  border: done ? "1px solid rgba(16,185,129,0.35)" : "1px solid transparent",
+                  background: done
+                    ? "rgba(16,185,129,0.16)"
+                    : pEditing
+                      ? "rgba(245,158,11,0.16)"
+                      : "var(--bg3)",
+                  color: done ? "#34d399" : pEditing ? "#fcd34d" : "var(--text2)",
+                  border: done
+                    ? "1px solid rgba(16,185,129,0.35)"
+                    : pEditing
+                      ? "1px solid rgba(245,158,11,0.35)"
+                      : "1px solid transparent",
                 }}
               >
-                {done ? "✓ " : "⋯ "}
+                {done ? "✓ " : pEditing ? "✏️ " : "⋯ "}
                 {p.name}
               </span>
             );
           })}
         </div>
+        {allReadyForAuto && (
+          <div style={{ fontSize: "0.82rem", color: "#6ee7b7", fontWeight: 600, textAlign: "center", paddingTop: 2 }}>
+            ⏳ Усі відповіли! Автоперехід за 5 с...
+          </div>
+        )}
       </div>
 
       {isHost && (
@@ -1038,7 +1260,7 @@ function VoteScreen({ gameState, playerName, isHost, onVote, onForceAdvance }) {
                 fontFamily: "inherit",
               }}
             >
-              <span style={{ lineHeight: 1.35 }}>{opt.text}</span>
+              <span style={{ lineHeight: 1.35 }}>{formatVoteOption(opt.text)}</span>
               {isMine && (
                 <span
                   style={{
@@ -1076,7 +1298,7 @@ function VoteScreen({ gameState, playerName, isHost, onVote, onForceAdvance }) {
   );
 }
 
-function RevealScreen({ gameState, playerName, isHost, onToggleLike, onNext }) {
+function RevealScreen({ gameState, playerName, isHost, onToggleLike, onToggleReady, onNext }) {
   const round = gameState.round;
   const options = round.options || [];
   const votes = round.votes || {};
@@ -1125,7 +1347,7 @@ function RevealScreen({ gameState, playerName, isHost, onToggleLike, onNext }) {
           </span>
         </div>
         <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--text)" }}>
-          {truthOpt?.text || round.answer}
+          {formatVoteOption(truthOpt?.text || round.answer)}
         </div>
         {round.note && (
           <p style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.5, color: "var(--text2)" }}>
@@ -1207,7 +1429,7 @@ function RevealScreen({ gameState, playerName, isHost, onToggleLike, onNext }) {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 700, fontSize: "1rem", color: "var(--text)", lineHeight: 1.35 }}>
-                    «{opt.text}»
+                    «{formatVoteOption(opt.text)}»
                   </div>
                   <div style={{ fontSize: "0.82rem", color: "var(--text2)", marginTop: 4 }}>
                     {opt.isSystem
@@ -1272,20 +1494,21 @@ function RevealScreen({ gameState, playerName, isHost, onToggleLike, onNext }) {
         })}
       </div>
 
-      {isHost ? (
-        <button className="btn-primary" onClick={onNext} style={{ minHeight: 54 }}>
-          {isLastRound ? "🏆 До фінального п'єдесталу →" : "📊 Таблиця лідерів →"}
-        </button>
-      ) : (
-        <p style={{ textAlign: "center", color: "var(--text2)", fontSize: "0.9rem", margin: 0 }}>
-          ⏳ Хост скоро перейде далі...
-        </p>
-      )}
+      <ReadyFooter
+        players={gameState.players}
+        hostName={gameState.host}
+        playerName={playerName}
+        isHost={isHost}
+        readyMap={round.revealReady}
+        onToggleReady={onToggleReady}
+        hostButtonLabel={isLastRound ? "🏆 До фінального п'єдесталу →" : "📊 Таблиця лідерів →"}
+        onHostNext={onNext}
+      />
     </div>
   );
 }
 
-function ScoreboardScreen({ gameState, playerName, isHost, onNextRound }) {
+function ScoreboardScreen({ gameState, playerName, isHost, onToggleReady, onNextRound }) {
   const sorted = [...(gameState.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
   const delta = gameState.round?.roundDelta || {};
   const totalRounds = gameState.settings?.totalRounds || 5;
@@ -1354,15 +1577,16 @@ function ScoreboardScreen({ gameState, playerName, isHost, onNextRound }) {
         </div>
       )}
 
-      {isHost ? (
-        <button className="btn-primary" onClick={onNextRound} style={{ minHeight: 54 }}>
-          {nextIsFinal ? "⚡ Почати фінальний раунд →" : `Раунд ${gameState.roundNumber + 1} →`}
-        </button>
-      ) : (
-        <p style={{ textAlign: "center", color: "var(--text2)", fontSize: "0.9rem", margin: 0 }}>
-          ⏳ Очікуємо, поки хост запустить наступний раунд...
-        </p>
-      )}
+      <ReadyFooter
+        players={gameState.players}
+        hostName={gameState.host}
+        playerName={playerName}
+        isHost={isHost}
+        readyMap={gameState.round?.scoreboardReady}
+        onToggleReady={onToggleReady}
+        hostButtonLabel={nextIsFinal ? "⚡ Почати фінальний раунд →" : `Раунд ${gameState.roundNumber + 1} →`}
+        onHostNext={onNextRound}
+      />
     </div>
   );
 }
@@ -1680,7 +1904,7 @@ export default function FakeFactGame() {
     if (!isHost || !roomCode) return;
     const id = setInterval(() => {
       if (document.visibilityState === "visible" && navigator.onLine) {
-        supabase.from("rooms").update({ updated_at: new Date().toISOString() }).eq("code", roomCode).then(() => {});
+        supabase.from("rooms").update({ updated_at: new Date().toISOString() }).eq("code", roomCode).then(() => { });
       }
     }, HEARTBEAT_MS);
     return () => clearInterval(id);
@@ -1851,28 +2075,46 @@ export default function FakeFactGame() {
     });
   }, [isHost, roomCode, updateRoom]);
 
-  // Авто-перехід write → vote, коли всі надіслали брехню або вийшов таймер
+  // Авто-перехід write → vote по завершенню головного таймера (жорстка межа часу)
   useEffect(() => {
-    if (!isHost || !gameState || gameState.phase !== "write" || !gameState.round) return;
-    const players = gameState.players || [];
-    const submissions = gameState.round.submissions || {};
-    const allSubmitted = players.length > 0 && players.every((p) => Boolean(submissions[p.name]));
+    if (!isHost || gameState?.phase !== "write" || !gameState?.round?.phaseEndsAt) return;
+    const remaining = Math.max(0, gameState.round.phaseEndsAt - Date.now());
+    const t = setTimeout(() => {
+      advanceWriteToVote();
+    }, remaining + 250);
+    return () => clearTimeout(t);
+  }, [isHost, gameState?.phase, gameState?.round?.id, gameState?.round?.phaseEndsAt, advanceWriteToVote]);
 
-    if (allSubmitted) {
-      const t = setTimeout(() => {
-        advanceWriteToVote();
-      }, 500);
-      return () => clearTimeout(t);
-    }
+  // Авто-перехід write → vote після 5 секунд тиші, коли всі відповіли і ніхто не редагує (не пізніше основного таймера)
+  const writeSubmissionsSig =
+    gameState?.phase === "write" ? JSON.stringify(gameState?.round?.submissions || {}) : "";
+  const allWriteReady =
+    gameState?.phase === "write" &&
+    Array.isArray(gameState?.players) &&
+    gameState.players.length > 0 &&
+    gameState.players.every((p) => {
+      const sub = gameState.round?.submissions?.[p.name];
+      return Boolean(sub?.text) && !sub?.editing;
+    });
 
-    if (gameState.round.phaseEndsAt) {
-      const remaining = Math.max(0, gameState.round.phaseEndsAt - Date.now());
-      const t = setTimeout(() => {
-        advanceWriteToVote();
-      }, remaining + 300);
-      return () => clearTimeout(t);
-    }
-  }, [isHost, gameState, advanceWriteToVote]);
+  useEffect(() => {
+    if (!isHost || gameState?.phase !== "write" || !allWriteReady) return;
+    const phaseEndsAt = gameState.round?.phaseEndsAt;
+    const remainingMain = phaseEndsAt ? Math.max(0, phaseEndsAt - Date.now()) : 5000;
+    const delayMs = Math.min(5000, remainingMain);
+    const t = setTimeout(() => {
+      advanceWriteToVote();
+    }, delayMs);
+    return () => clearTimeout(t);
+  }, [
+    isHost,
+    gameState?.phase,
+    gameState?.round?.id,
+    gameState?.round?.phaseEndsAt,
+    allWriteReady,
+    writeSubmissionsSig,
+    advanceWriteToVote,
+  ]);
 
   // Авто-перехід vote → reveal, коли всі проголосували або вийшов таймер
   useEffect(() => {
@@ -2025,17 +2267,23 @@ export default function FakeFactGame() {
         const remaining = stateSnapshot.players.filter((p) => p.name !== leavingName);
         const nextRound = stateSnapshot.round
           ? {
-              ...stateSnapshot.round,
-              submissions: Object.fromEntries(
-                Object.entries(stateSnapshot.round.submissions || {}).filter(([k]) => k !== leavingName)
-              ),
-              votes: Object.fromEntries(
-                Object.entries(stateSnapshot.round.votes || {}).filter(([k]) => k !== leavingName)
-              ),
-              likes: Object.fromEntries(
-                Object.entries(stateSnapshot.round.likes || {}).filter(([k]) => k !== leavingName)
-              ),
-            }
+            ...stateSnapshot.round,
+            submissions: Object.fromEntries(
+              Object.entries(stateSnapshot.round.submissions || {}).filter(([k]) => k !== leavingName)
+            ),
+            votes: Object.fromEntries(
+              Object.entries(stateSnapshot.round.votes || {}).filter(([k]) => k !== leavingName)
+            ),
+            likes: Object.fromEntries(
+              Object.entries(stateSnapshot.round.likes || {}).filter(([k]) => k !== leavingName)
+            ),
+            revealReady: Object.fromEntries(
+              Object.entries(stateSnapshot.round.revealReady || {}).filter(([k]) => k !== leavingName)
+            ),
+            scoreboardReady: Object.fromEntries(
+              Object.entries(stateSnapshot.round.scoreboardReady || {}).filter(([k]) => k !== leavingName)
+            ),
+          }
           : null;
 
         await supabase
@@ -2083,6 +2331,8 @@ export default function FakeFactGame() {
         options: [],
         votes: {},
         likes: {},
+        revealReady: {},
+        scoreboardReady: {},
         roundDelta: {},
       },
     });
@@ -2197,11 +2447,21 @@ export default function FakeFactGame() {
             patchRoundField(
               "submissions",
               playerName,
-              { text: lieText, normalized: normalizeText(lieText), isAuto },
+              { text: lieText, normalized: normalizeText(lieText), isAuto, editing: false },
               "write",
               gameState.round.id
             )
           }
+          onSetEditing={(editingFlag, currentSub) => {
+            if (!currentSub?.text) return Promise.resolve(false);
+            return patchRoundField(
+              "submissions",
+              playerName,
+              { ...currentSub, editing: editingFlag },
+              "write",
+              gameState.round.id
+            );
+          }}
           onForceAdvance={advanceWriteToVote}
         />
       )}
@@ -2228,6 +2488,9 @@ export default function FakeFactGame() {
             const nextVal = currentLike === optionId ? null : optionId;
             return patchRoundField("likes", playerName, nextVal, "reveal", gameState.round.id);
           }}
+          onToggleReady={(readyFlag) =>
+            patchRoundField("revealReady", playerName, readyFlag, "reveal", gameState.round.id)
+          }
           onNext={handleRevealNext}
         />
       )}
@@ -2237,6 +2500,11 @@ export default function FakeFactGame() {
           gameState={gameState}
           playerName={playerName}
           isHost={isHost}
+          onToggleReady={(readyFlag) =>
+            gameState.round
+              ? patchRoundField("scoreboardReady", playerName, readyFlag, "scoreboard", gameState.round.id)
+              : Promise.resolve(false)
+          }
           onNextRound={() => startNewRound(gameState, gameState.roundNumber + 1)}
         />
       )}
