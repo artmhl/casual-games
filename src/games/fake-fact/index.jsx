@@ -19,6 +19,10 @@ const VOTE_SECONDS = 35;
 const CATEGORIES = content.categories;
 const FACTS = content.facts;
 const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+const CATEGORY_COUNTS = FACTS.reduce((acc, f) => {
+  acc[f.category] = (acc[f.category] || 0) + 1;
+  return acc;
+}, {});
 
 // ─── УТИЛІТИ ─────────────────────────────────────────────────────────────────
 
@@ -862,46 +866,11 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings
           </div>
 
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-              <span style={labelStyle}>Категорії фактів</span>
-              <div style={{ display: "flex", gap: 6 }}>
-                <button
-                  onClick={() => onUpdateSettings({ ...settings, categories: ["everyday", "funny"] })}
-                  style={{
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    background: "rgba(16,185,129,0.16)",
-                    border: "1px solid rgba(16,185,129,0.35)",
-                    color: "#6ee7b7",
-                    fontSize: "0.75rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  ✨ Тільки легкі
-                </button>
-                <button
-                  onClick={() => onUpdateSettings({ ...settings, categories: CATEGORIES.map((c) => c.id) })}
-                  style={{
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    background: "var(--bg3)",
-                    border: "none",
-                    color: "var(--text2)",
-                    fontSize: "0.75rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  Усі ({FACTS.length})
-                </button>
-              </div>
-            </div>
+            <div style={{ ...labelStyle, marginBottom: 8 }}>Категорії фактів</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {CATEGORIES.map((cat) => {
                 const active = (settings.categories || []).includes(cat.id);
+                const count = CATEGORY_COUNTS[cat.id] || 0;
                 return (
                   <button
                     key={cat.id}
@@ -917,9 +886,24 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings
                       fontWeight: 600,
                       cursor: "pointer",
                       fontFamily: "inherit",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
                     }}
                   >
-                    {cat.emoji} {cat.name}
+                    <span>{cat.emoji} {cat.name}</span>
+                    <span
+                      style={{
+                        fontSize: "0.73rem",
+                        fontWeight: 700,
+                        padding: "1px 7px",
+                        borderRadius: 999,
+                        background: active ? "rgba(124,106,247,0.35)" : "var(--bg3)",
+                        color: active ? "var(--accent2)" : "var(--text2)",
+                      }}
+                    >
+                      {count}
+                    </span>
                   </button>
                 );
               })}
