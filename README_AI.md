@@ -32,7 +32,9 @@ src/
     supabase.js          ← готовий Supabase-клієнт (НЕ ЧІПАТИ)
     roomSession.js       ← платформне збереження онлайн-сесій + очищення кімнат (НЕ ЧІПАТИ)
     localSession.js      ← платформне збереження локальних партій і списків гравців (НЕ ЧІПАТИ)
-  components/            ← ядро порталу: HomePage, GamePage, LoadingScreen, NotFound (НЕ ЧІПАТИ)
+  components/
+    GameRules.jsx        ← платформна плашка правил (НЕ ЧІПАТИ, лише імпортувати)
+    ...                  ← ядро порталу: HomePage, GamePage, LoadingScreen, NotFound (НЕ ЧІПАТИ)
   index.css              ← глобальні стилі та CSS-змінні (НЕ ЧІПАТИ)
   App.jsx                ← авто-роутинг з registry.js (НЕ ЧІПАТИ)
 ```
@@ -105,6 +107,33 @@ src/
 
 ---
 
+## Плашка правил (`src/components/GameRules.jsx`)
+
+Кожна гра **обов'язково** додає єдину мінімалістичну плашку правил на свій **перший екран** (імпортуючи готовий платформний компонент, без написання власного акордеону):
+
+```jsx
+import GameRules from "../../components/GameRules";
+
+const GAME_RULES = [
+  { icon: "🎯", title: "Суть гри", text: "Коротко про мету та механіку." },
+  { icon: "🔄", title: "Хід гри", items: ["Крок 1...", "Крок 2..."] },
+  { icon: "🏆", title: "Перемога", text: "Як визначається переможець." },
+];
+
+// На першому екрані (SetupScreen / JoinScreen / екран вибору режиму):
+<GameRules sections={GAME_RULES} />
+```
+
+**Правила використання `<GameRules />`:**
+1. **Мінімалізм у згорнутому стані:** не передавай зайві підзаголовки й не дублюй короткий опис або кількість гравців — вони вже показані на картці гри з `registry.js`.
+2. **Точність опису:** описуй **саме ті механіки, які реально реалізовані в коді** (фази, таймери, ролі, бали, поведінку при нічиїй, особливі кнопки).
+3. **Розташування:**
+   - **Локальна гра** → на екрані `SetupScreen`.
+   - **Мультиплеєрна гра** → на екрані `JoinScreen` (до входу в кімнату).
+   - **Універсальна гра (Local + Multiplayer)** → **на екрані вибору режиму (`index.jsx`)**, з точним описом як спільних правил, так і відмінностей обох режимів (📱 Локальний та 🌐 Онлайн).
+
+---
+
 ## 1. ЛОКАЛЬНА ГРА (Single-player / Pass-and-Play)
 
 ### Платформний модуль локальних сесій (`src/lib/localSession.js`)
@@ -140,6 +169,7 @@ import {
   loadLocalPlayers,
   saveLocalPlayers,
 } from "../../lib/localSession";
+import GameRules from "../../components/GameRules";
 // import content from "./content.json";
 
 const GAME_SLUG = "my-game"; // ОБОВ'ЯЗКОВО збігається зі slug у registry.js
@@ -149,6 +179,11 @@ const INITIAL_SESSION = {
   roundPlayers: [],
   // ... дані активного раунду (ролі, слово, голоси, timerEndsAt тощо)
 };
+
+const GAME_RULES = [
+  { icon: "🎯", title: "Суть гри", text: "Опис мети гри." },
+  { icon: "🔄", title: "Хід гри", items: ["Крок 1...", "Крок 2..."] },
+];
 
 export default function MyGame() {
   const [players, setPlayers] = useState(() => loadLocalPlayers(GAME_SLUG, []));
@@ -161,11 +196,14 @@ export default function MyGame() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {phase === "setup" && (
-        <Setup
-          players={players}
-          setPlayers={setPlayers}
-          onStart={() => setSession({ ...INITIAL_SESSION, phase: "play", roundPlayers: [...players] })}
-        />
+        <>
+          <GameRules sections={GAME_RULES} />
+          <Setup
+            players={players}
+            setPlayers={setPlayers}
+            onStart={() => setSession({ ...INITIAL_SESSION, phase: "play", roundPlayers: [...players] })}
+          />
+        </>
       )}
       {phase === "play" && (
         <Play
@@ -262,12 +300,18 @@ import {
   clearRoomSession,
   cleanupStaleRooms,
 } from "../../lib/roomSession";
+import GameRules from "../../components/GameRules";
 
 const GAME_SLUG = "my-game"; // ОБОВ'ЯЗКОВО збігається зі slug у registry.js
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 10;
 const LOBBY_TTL_MS = 10 * 60 * 1000; // 10 хв очікування в лобі
 const HEARTBEAT_MS = 5 * 60 * 1000;  // 5 хв оновлення updated_at активної гри
+
+const GAME_RULES = [
+  { icon: "🎯", title: "Суть гри", text: "Короткий опис механіки." },
+  { icon: "🔄", title: "Хід раунду", items: ["Крок 1...", "Крок 2..."] },
+];
 
 function generateCode() {
   return Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -625,6 +669,7 @@ export default function MyMultiplayerGame() {
   if (!roomCode) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <GameRules sections={GAME_RULES} />
         <input
           placeholder="Твоє ім'я"
           value={playerName}
@@ -799,6 +844,13 @@ import LocalGame from "./local";
 import MultiplayerGame from "./multiplayer";
 import { loadRoomSession } from "../../lib/roomSession";
 import { hasLocalSession } from "../../lib/localSession";
+import GameRules from "../../components/GameRules";
+
+const UNIVERSAL_RULES = [
+  { icon: "🎯", title: "Суть гри", text: "..." },
+  { icon: "📱", title: "Локальний режим", text: "Особливості гри на одному пристрої." },
+  { icon: "🌐", title: "Онлайн-режим", text: "Особливості гри на різних пристроях." },
+];
 
 export default function UniversalGame() {
   // Авто-відкриття активного режиму після перезавантаження або вибору «Продовжити гру»
@@ -814,6 +866,7 @@ export default function UniversalGame() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <h2 style={{ textAlign: "center" }}>Оберіть режим гри</h2>
+      <GameRules sections={UNIVERSAL_RULES} />
       <button className="btn-primary" onClick={() => setMode("local")}>
         📱 Грати локально (на одному пристрої)
       </button>
@@ -857,6 +910,7 @@ alter publication supabase_realtime add table rooms;
 
 - [ ] Не змінено жодного файлу поза `src/games/` (крім явного запиту користувача).
 - [ ] Гру зареєстровано у `src/games/registry.js` із правильними системними тегами (`"pass-and-play"` та/або `"мультиплеєр"`).
+- [ ] На першому екрані гри (або екрані вибору режиму для universal) додано `<GameRules sections={...} />` із точним описом реалізованих механік.
 - [ ] Весь інтерфейс українською, адаптований під мобільний екран (`max-width: 600px`, кнопки ≥ `48px`, інпути `fontSize: 16`).
 - [ ] Для локальних ігор: використано `src/lib/localSession.js` (`useLocalSession`, `loadLocalPlayers`, `saveLocalPlayers`), таймери зберігають timestamp `timerEndsAt`, активна сесія очищається через `resetSession()` при поверненні в `setup`.
 - [ ] Для мультиплеєра:

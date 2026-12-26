@@ -7,6 +7,7 @@ import {
   loadLocalPlayers,
   saveLocalPlayers,
 } from "../../lib/localSession";
+import GameRules from "../../components/GameRules";
 
 const GAME_SLUG = "toxic-interview";
 
@@ -234,6 +235,29 @@ export default function ToxicInterview() {
 
 // ─── SETUP ────────────────────────────────────────────────────────────────────
 
+const TOXIC_RULES = [
+  {
+    icon: "🎯",
+    title: "Суть гри",
+    text: "Рольова співбесіда-імпровізація на одному телефоні. Один гравець стає Кандидатом, а всі інші — HR-відділом, який проводить допит.",
+  },
+  {
+    icon: "🔄",
+    title: "Хід гри",
+    items: [
+      "Оберіть Кандидата і тривалість інтерв'ю (2–8 хв).",
+      "Кандидат таємно читає свою абсурдну ваду та підказки — він має приховати її, але відігравати поведінкою й натяками.",
+      "HR-відділ таємно читає дику вакансію та список запитань (Кандидат НЕ знає, на яку посаду влаштовується!).",
+      "Запускається таймер співбесіди зі стартовим питанням — HR-и ставлять незручні запитання, Кандидат імпровізує.",
+    ],
+  },
+  {
+    icon: "🕵️",
+    title: "Дебрифінг і розкриття",
+    text: "Після зупинки таймера Кандидат вголос намагається вгадати вакансію, а HR-и — його приховану ваду. Потім розкриваються обидві картки та саркастичний вердикт корпорації.",
+  },
+];
+
 function SetupScreen({ players, setPlayers, candidate, setCandidate, interviewMinutes, setInterviewMinutes, onStart }) {
   const [nameInput, setNameInput] = useState("");
 
@@ -281,22 +305,7 @@ function SetupScreen({ players, setPlayers, candidate, setCandidate, interviewMi
       </div>
 
       {/* Правила */}
-      <div style={card()}>
-        <p style={lbl("#f59e0b")}>📋 Суть гри</p>
-        {[
-          ["🎭", "Кандидат", "має таємну ваду — намагається приховати"],
-          ["💼", "HR-ці", "знають вакансію — допитують без жалю"],
-          ["🕵️", "Після гри", "всі вгадують роль одне одного"],
-          ["😈", "Мета", "максимум незручних моментів і регіт"],
-        ].map(([icon, bold, text]) => (
-          <div key={bold} style={{ display: "flex", gap: 10, marginBottom: 8, alignItems: "flex-start" }}>
-            <span style={{ flexShrink: 0 }}>{icon}</span>
-            <p style={{ fontSize: "0.82rem", color: "var(--text2)", lineHeight: 1.4 }}>
-              <strong style={{ color: "var(--text)" }}>{bold}</strong> — {text}
-            </p>
-          </div>
-        ))}
-      </div>
+      <GameRules sections={TOXIC_RULES} />
 
       {/* Гравці */}
       <div style={card()}>

@@ -7,6 +7,7 @@ import {
   loadLocalPref,
   saveLocalPref,
 } from "../../lib/localSession";
+import GameRules from "../../components/GameRules";
 
 const GAME_SLUG = "who-am-i";
 
@@ -168,6 +169,28 @@ export default function WhoAmIGame() {
 
 // ─── ЕКРАНИ ───────────────────────────────────────────────────────────────────
 
+const WHOAMI_RULES = [
+  {
+    icon: "🎯",
+    title: "Суть гри",
+    text: "Класичне «Хто я?» на одному телефоні з підступом: друзі відповідають на твої запитання, суворо дотримуючись таємної токсичної або абсурдної умови.",
+  },
+  {
+    icon: "🔄",
+    title: "Хід раунду",
+    items: [
+      "Гравці ходять по черзі. Активний гравець бере телефон, не дивлячись на екран, прикладає його до чола екраном до друзів і тисне «Почати».",
+      "Друзі бачать секретне слово (з обраних категорій) та обов'язкову умову, як саме вони мають відповідати.",
+      "Гравець ставить запитання, намагаючись відгадати своє слово.",
+    ],
+  },
+  {
+    icon: "🎭",
+    title: "Розбір польотів",
+    text: "Коли слово вгадано (або гравець здався), відкривається фінальний екран: гравець бачить своє слово і дізнається, за якою саме дивною умовою з нього знущалася компанія. Після цього хід переходить наступному гравцю.",
+  },
+];
+
 function SetupScreen({ players, setPlayers, selectedCats, setSelectedCats, onStart }) {
   const [nameInput, setNameInput] = useState("");
 
@@ -209,6 +232,8 @@ function SetupScreen({ players, setPlayers, selectedCats, setSelectedCats, onSta
           Вгадай слово в токсичному дзеркалі.
         </p>
       </div>
+
+      <GameRules sections={WHOAMI_RULES} />
 
       {/* Гравці */}
       <div style={card()}>

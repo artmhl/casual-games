@@ -1,15 +1,15 @@
 # ◈ GameHub
 
-Модульна платформа для казуальних ігор побудована на React + Vite.  
-Підтримує як ігри для одного екрану (Локальні), так і **Онлайн Мультиплеєр** (через Supabase).
+Модульна платформа для казуальних ігор, побудована на React + Vite.  
+Підтримує локальні ігри на одному пристрої (Pass-and-Play), **Онлайн Мультиплеєр** (через Supabase Realtime) та **Універсальні ігри** з обома режимами.  
 Кожна гра — незалежний модуль. Нові ігри додаються без зміни ядра платформи.
 
 ---
 
 ## Стек
 
-![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Realtime-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
 
 ---
@@ -17,7 +17,7 @@
 ## Швидкий старт
 
 ### 1. Змінні середовища (Мультиплеєр)
-Для роботи мультиплеєрних ігор потрібен безкоштовний проєкт на [Supabase](https://supabase.com/).
+Для роботи мультиплеєрних ігор потрібен безкоштовний проєкт на [Supabase](https://supabase.com/).  
 Скопіюйте файл `.env.example` у `.env` та вкажіть ваші ключі:
 ```env
 VITE_SUPABASE_URL=ваша_url_адреса
@@ -35,16 +35,22 @@ npm run dev
 
 ## Структура проєкту
 
-```
+```text
+vercel.json               ← SPA rewrite для коректних перезавантажень на Vercel
 src/
 ├── games/
-│   ├── registry.js      ← реєстр ігор та їх метадані (єдиний файл, що змінюється)
+│   ├── registry.js       ← реєстр ігор та їх метадані (єдиний файл, що змінюється)
 │   └── <slug>/
-│       ├── index.jsx    ← основний компонент (або екран вибору режиму)
-│       ├── local.jsx    ← (опціонально) логіка локальної гри
-│       └── multiplayer.jsx ← (опціонально) логіка онлайн-гри
-├── components/          ← спільні UI-компоненти (Головне меню тощо)
-└── index.css            ← глобальні стилі
+│       ├── index.jsx     ← основний компонент (або екран вибору режиму)
+│       ├── local.jsx     ← (опціонально) логіка локальної гри
+│       ├── multiplayer.jsx ← (опціонально) логіка онлайн-гри
+│       └── content.json  ← (опціонально) база контенту гри
+├── lib/
+│   ├── supabase.js       ← спільний Supabase-клієнт для мультиплеєра
+│   ├── roomSession.js    ← збереження онлайн-сесій та очищення старих кімнат
+│   └── localSession.js   ← збереження локальних партій і списків гравців
+├── components/           ← статичне ядро UI (HomePage, GamePage, GameRules тощо)
+└── index.css             ← глобальні стилі та CSS-змінні
 ```
 
 Кожна гра доступна за адресою `/games/<slug>`.
@@ -53,17 +59,25 @@ src/
 
 ## Як додати нову гру
 
+Детальна інструкція та готові шаблони для ШІ — у [README_AI.md](README_AI.md).
+
 **1. Створи папку гри та компонент:**
 ```jsx
 // src/games/my-game/index.jsx
+import GameRules from "../../components/GameRules";
+
 export default function MyGame() {
-  return <div>Код гри тут</div>
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <GameRules sections={[{ icon: "🎯", title: "Суть гри", text: "..." }]} />
+    </div>
+  );
 }
 ```
 
 **2. Зареєструй у `src/games/registry.js`:**
 ```js
-import { lazy } from 'react'
+import { lazy } from "react";
 
 const games = [
   {
@@ -73,13 +87,13 @@ const games = [
     emoji: "🎮",
     minPlayers: 2,
     maxPlayers: 10,
-    tags: ["мультиплеєр", "pass-and-play", "казуальна"], // Керують відображенням на головній:
-    // "мультиплеєр" — гру буде поміщено у блок "Онлайн Мультиплеєр"
-    // "pass-and-play" — додасть підтримку гри на одному пристрої
-    // Наявність обох тегів створить бейдж "Локальна Мультиплеєр"
+    tags: ["мультиплеєр", "pass-and-play", "компанія"],
+    // "мультиплеєр" — блок "Онлайн Мультиплеєр"
+    // "pass-and-play" — локальна гра на одному пристрої
+    // Обидва теги — бейдж "Локальна Мультиплеєр"
     component: lazy(() => import("./my-game/index.jsx")),
-  }
-]
+  },
+];
 export default games;
 ```
 
@@ -89,7 +103,6 @@ export default games;
 
 ## Правила для ігор
 
-- Гра — повністю самодостатній React-компонент.
-- Не імпортує нічого з інших ігор.
-- Ігри між собою не пов'язані і не залежать одна від одної.
-- Якщо гра потребує мультиплеєру, вона використовує спільний клієнт `import { supabase } from "../../lib/supabase"`.
+- Гра — повністю самодостатній React-компонент у межах `src/games/<slug>/`.
+- Не імпортує нічого з інших ігор і не змінює ядро платформи.
+- Використовує платформні утиліти: `src/components/GameRules.jsx` (правила на першому екрані), `src/lib/localSession.js` (локальні сесії), `src/lib/supabase.js` і `src/lib/roomSession.js` (мультиплеєр).

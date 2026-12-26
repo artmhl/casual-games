@@ -9,6 +9,7 @@ import {
   loadLocalPref,
   saveLocalPref,
 } from "../../lib/localSession";
+import GameRules from "../../components/GameRules";
 
 const GAME_SLUG = "spy";
 
@@ -41,42 +42,6 @@ function saveMode(mode) {
 // ─── ЗАВАНТАЖЕННЯ ДАНИХ ────────────────────────────────────────────────────────
 
 import { categories as CATEGORIES, gadgets as GADGETS, spy_gadgets as SPY_GADGETS } from "./content.json";
-
-// ─── ДЕТАЛЬНІ ІНСТРУКЦІЇ РЕЖИМІВ ──────────────────────────────────────────────
-
-const MODE_INSTRUCTIONS = {
-  1: {
-    icon: "🕵️", title: "Класичний Шпигун", color: "#7c6af7",
-    sections: [
-      { heading: "Суть гри", text: "Один гравець — Шпигун. Інші отримують однакове Слово з обраних категорій. Шпигун слова не знає." },
-      { heading: "Хід гри", text: "Гравці по черзі задають питання один одному, щоб зрозуміти хто в темі. Шпигун слухає і намагається вгадати про що мова." },
-      { heading: "Мета звичайних гравців", text: "Знайти Шпигуна через спостереження." },
-      { heading: "Мета Шпигуна", text: "Вгадати слово АБО не бути розкритим до кінця таймера." },
-    ],
-  },
-  2: {
-    icon: "🔧", title: "Прокачаний Агент", color: "#06b6d4",
-    sections: [
-      { heading: "Суть гри", text: "Як Класичний Шпигун, але кожен гравець отримує унікальний Гаджет або Завдання." },
-      { heading: "Гаджети звичайних гравців", text: "Виконуй своє завдання протягом гри непомітно." },
-      { heading: "Гаджет Шпигуна", text: "Шпигун отримує спеціальний гаджет для маніпуляцій." },
-    ],
-  },
-  3: {
-    icon: "👥", title: "Два Шпигуни", color: "#ef4444",
-    sections: [
-      { heading: "Суть гри", text: "Двоє Шпигунів проти решти. Вони НЕ знають одне одного." },
-      { heading: "Хід гри", text: "Все як у класиці, але Шпигунам ще складніше, бо вони можуть підозрювати один одного." },
-    ],
-  },
-  4: {
-    icon: "🤝", title: "Шпигун і Зрадник", color: "#f59e0b",
-    sections: [
-      { heading: "Суть гри", text: "Один Шпигун і один Зрадник. Зрадник знає Слово і знає хто Шпигун." },
-      { heading: "Мета Зрадника", text: "Допомагати Шпигуну відгадати Слово, але так, щоб не розкрити себе. Якщо Зрадника розкриють — команда Шпигуна програє." },
-    ],
-  },
-};
 
 // ─── ХЕЛПЕРИ ──────────────────────────────────────────────────────────────────
 
@@ -334,9 +299,36 @@ export default function SpyGame() {
 
 // ─── SETUP ────────────────────────────────────────────────────────────────────
 
+const SPY_RULES = [
+  {
+    icon: "🎯",
+    title: "Суть гри",
+    text: "Телефон передається по колу. Усі звичайні гравці дізнаються секретне слово й категорію, а Шпигун слова не бачить. Далі вмикається таймер: гравці по черзі ставлять одне одному обережні запитання, щоб вирахувати Шпигуна і не видати йому слово.",
+  },
+  {
+    icon: "🎮",
+    title: "4 режими гри",
+    items: [
+      "🕵️ Класичний (мін. 3 гр.) — 1 Шпигун проти всіх.",
+      "🔧 Прокачаний Агент (мін. 3 гр.) — кожен гравець і Шпигун отримують додатковий гаджет або таємне завдання.",
+      "👥 Два Шпигуни (мін. 4 гр.) — двоє Шпигунів, які НЕ знають одне одного.",
+      "🤝 Шпигун і Зрадник (мін. 4 гр.) — Зрадник знає і Слово, і Шпигуна та непомітно допомагає йому.",
+    ],
+  },
+  {
+    icon: "🗳️",
+    title: "Завершення та перемога",
+    items: [
+      "Таймер можна зупинити достроково в будь-який момент, якщо компанія готова голосувати вголос.",
+      "Мирні перемагають, якщо правильно викривають Шпигуна (у режимі зі Зрадником — також якщо розкриють Зрадника).",
+      "Шпигун перемагає, якщо його не розкрили або якщо він точно назве секретне слово.",
+      "У грі працює зважений рандом: хто щойно був Шпигуном, матиме менший шанс випасти ним знову в наступних раундах.",
+    ],
+  },
+];
+
 function SetupScreen({ players, setPlayers, selectedCats, setSelectedCats, mode, setMode, timerMinutes, setTimerMinutes, onStart }) {
   const [nameInput, setNameInput] = useState("");
-  const [showModeInfo, setShowModeInfo] = useState(false);
   const inputRef = useRef(null);
 
   function addPlayer() {
@@ -379,6 +371,8 @@ function SetupScreen({ players, setPlayers, selectedCats, setSelectedCats, mode,
           Вгадай слово. Знайди зрадника. Не видай себе.
         </p>
       </div>
+
+      <GameRules sections={SPY_RULES} />
 
       {/* Гравці */}
       <div style={card()}>
@@ -425,29 +419,7 @@ function SetupScreen({ players, setPlayers, selectedCats, setSelectedCats, mode,
 
       {/* Режим */}
       <div style={card()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <p style={{ ...lbl(), marginBottom: 0 }}>⚙️ Режим гри</p>
-          <button onClick={() => setShowModeInfo(!showModeInfo)} style={{
-            background: "none", border: "none", color: "#60a5fa", cursor: "pointer", fontSize: "0.8rem", fontWeight: 700
-          }}>
-            {showModeInfo ? "Сховати опис" : "Правила режимів?"}
-          </button>
-        </div>
-
-        {showModeInfo && (
-          <div style={{ background: "rgba(96,165,250,0.1)", border: "1px solid rgba(96,165,250,0.3)", borderRadius: "var(--radius)", padding: "16px", marginBottom: 16 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-              <span style={{ fontSize: "1.5rem" }}>{MODE_INSTRUCTIONS[mode].icon}</span>
-              <h3 style={{ color: MODE_INSTRUCTIONS[mode].color, margin: 0 }}>{MODE_INSTRUCTIONS[mode].title}</h3>
-            </div>
-            {MODE_INSTRUCTIONS[mode].sections.map((s, i) => (
-              <div key={i} style={{ marginBottom: 10 }}>
-                <strong style={{ color: "var(--text)", fontSize: "0.85rem", display: "block", marginBottom: 2 }}>{s.heading}:</strong>
-                <span style={{ color: "var(--text2)", fontSize: "0.85rem", lineHeight: 1.5 }}>{s.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <p style={{ ...lbl(), marginBottom: 12 }}>⚙️ Режим гри</p>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
           {[
