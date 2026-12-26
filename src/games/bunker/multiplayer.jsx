@@ -325,11 +325,12 @@ export default function BunkerMultiplayer() {
             onChange={(e) => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
             onKeyDown={(e) => e.key === "Enter" && joinRoom(playerName, codeInput)}
             maxLength={4}
+            size={4}
             autoComplete="off"
             style={{
               ...inputStyle,
               flex: 1,
-              width: "auto",
+              minWidth: 0,
               textAlign: "center",
               letterSpacing: "0.25em",
               fontWeight: 700,

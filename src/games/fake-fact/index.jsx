@@ -637,11 +637,12 @@ function JoinScreen({ playerName, setPlayerName, codeInput, setCodeInput, onCrea
           onChange={(e) => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
           onKeyDown={(e) => e.key === "Enter" && onJoin()}
           maxLength={4}
+          size={4}
           autoComplete="off"
           style={{
             ...inputStyle,
             flex: 1,
-            width: "auto",
+            minWidth: 0,
             textAlign: "center",
             letterSpacing: "0.25em",
             fontWeight: 800,

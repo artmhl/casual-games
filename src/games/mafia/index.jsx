@@ -517,8 +517,8 @@ function JoinScreen({ onCreateRoom, onJoinRoom, error }) {
         <input placeholder="XXXX" value={code}
           onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
           onKeyDown={e => e.key === "Enter" && doJoin()}
-          style={{ ...S.input, letterSpacing: "0.25em", fontWeight: 700, textAlign: "center", flex: 1, width: "auto" }}
-          maxLength={4} autoComplete="off" />
+          style={{ ...S.input, letterSpacing: "0.25em", fontWeight: 700, textAlign: "center", flex: 1, minWidth: 0 }}
+          maxLength={4} size={4} autoComplete="off" />
         <button className="btn-secondary" onClick={doJoin}
           disabled={!name.trim() || code.length < 4 || loading}
           style={{ width: "auto", padding: "0 20px", whiteSpace: "nowrap", flexShrink: 0 }}>
