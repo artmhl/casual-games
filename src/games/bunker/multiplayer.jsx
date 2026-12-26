@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
+import RoomCodeCard from "../../components/RoomCodeCard";
 import content from "./content.json";
 
 const GAME_SLUG = "bunker";
@@ -390,12 +391,7 @@ export default function BunkerMultiplayer() {
         <RoomLeaveButton isHost={isHost} onLeave={leaveRoom} />
         <RoomStatusBanner status={connStatus} onRetry={forceReconnect} />
 
-        <div style={{ background: "var(--bg2)", borderRadius: "var(--radius)", padding: 20, textAlign: "center" }}>
-          <p style={{ color: "var(--text2)", margin: "0 0 4px", fontSize: 14 }}>Код кімнати — повідом іншим</p>
-          <p style={{ color: "var(--accent2)", fontSize: 44, fontWeight: 700, margin: 0, letterSpacing: 8 }}>
-            {roomCode}
-          </p>
-        </div>
+        <RoomCodeCard code={roomCode} />
 
         <div style={{ background: "var(--bg2)", borderRadius: "var(--radius)", overflow: "hidden" }}>
           <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--bg3)", display: "flex", justifyContent: "space-between" }}>

@@ -61,7 +61,7 @@ src/
 │   ├── useMultiplayerRoom.js  ← гнучкий хук онлайн-кімнат (Realtime, reconnect, patchRoom)
 │   ├── roomSession.js         ← збереження онлайн-сесій та очищення старих кімнат
 │   └── supabase.js            ← спільний Supabase-клієнт для мультиплеєра
-├── components/                ← ядро UI (HomePage, GamePage, GameRules, RoomStatusBanner, RoomLeaveButton)
+├── components/                ← ядро UI (HomePage, GamePage, GameRules, RoomStatusBanner, RoomLeaveButton, RoomCodeCard)
 └── index.css                  ← глобальні стилі та CSS-змінні
 ```
 
@@ -117,4 +117,4 @@ export default games;
 
 - Гра — повністю самодостатній React-компонент у межах `src/games/<slug>/`.
 - Не імпортує нічого з інших ігор і не змінює ядро платформи.
-- Використовує платформні утиліти: `GameRules`, `localSession.js`, `useMultiplayerRoom.js`, `RoomStatusBanner`, `RoomLeaveButton` (а для нестандартних онлайн-сценаріїв — прямий доступ до `roomSession.js` і `supabase.js`).
+- Використовує платформні утиліти: `GameRules`, `localSession.js`, `useMultiplayerRoom.js`, `RoomStatusBanner`, `RoomLeaveButton`, `RoomCodeCard` (а для нестандартних онлайн-сценаріїв — прямий доступ до `roomSession.js` і `supabase.js`).

@@ -4,6 +4,7 @@ import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import GameRules from "../../components/GameRules";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
+import RoomCodeCard from "../../components/RoomCodeCard";
 import content from "./content.json";
 
 const GAME_SLUG = "fake-fact";
@@ -669,7 +670,6 @@ function JoinScreen({ playerName, setPlayerName, codeInput, setCodeInput, onCrea
 }
 
 function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings, onKick, onStart }) {
-  const [copied, setCopied] = useState(false);
   const players = gameState.players || [];
   const settings = gameState.settings || {
     totalRounds: 5,
@@ -677,13 +677,6 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings
     categories: CATEGORIES.map((c) => c.id),
   };
   const canStart = players.length >= MIN_PLAYERS && (settings.categories?.length || 0) > 0;
-
-  function copyCode() {
-    navigator.clipboard?.writeText(roomCode).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    }).catch(() => { });
-  }
 
   function toggleCategory(catId) {
     const cur = settings.categories || [];
@@ -697,31 +690,7 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onUpdateSettings
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div
-        onClick={copyCode}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => e.key === "Enter" && copyCode()}
-        style={{
-          ...cardStyle,
-          textAlign: "center",
-          cursor: "pointer",
-          background: "linear-gradient(135deg, rgba(124,106,247,0.12), var(--bg2))",
-          border: "1px solid rgba(167,139,250,0.3)",
-        }}
-      >
-        <p style={{ color: "var(--text2)", margin: "0 0 6px", fontSize: "0.85rem" }}>
-          Код кімнати — натисни, щоб скопіювати
-        </p>
-        <p style={{ color: "var(--accent2)", fontSize: "2.8rem", fontWeight: 900, margin: 0, letterSpacing: "0.25em", lineHeight: 1.1 }}>
-          {roomCode}
-        </p>
-        {copied && (
-          <p style={{ color: "#34d399", fontSize: "0.8rem", fontWeight: 700, margin: "6px 0 0" }}>
-            ✓ Код скопійовано!
-          </p>
-        )}
-      </div>
+      <RoomCodeCard code={roomCode} />
 
       {/* Гравці */}
       <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>

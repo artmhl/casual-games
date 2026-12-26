@@ -18,18 +18,19 @@ src/games/registry.js          ← запис із тегом "мультипл�
 
 ## Архітектура: Стандарт vs Escape Hatch
 
-1. **Стандарт за замовчуванням:** використовуй платформний хук `src/lib/useMultiplayerRoom.js` + спільні компоненти `<RoomStatusBanner />` і `<RoomLeaveButton />`. Хук вже бере на себе Realtime-підписку, мобільний reconnect (`visibilitychange`/`online`/`offline`/`pageshow`), 5с fallback-polling, `PGRST116` vs мережеву помилку, `lobbyExpiresAt`, 5-хв heartbeat хоста, автозавершення при `≤ 1` гравці, `cleanupStaleRooms` і race-safe оновлення (`patchRoom`).
+1. **Стандарт за замовчуванням:** використовуй платформний хук `src/lib/useMultiplayerRoom.js` + спільні компоненти `<RoomStatusBanner />`, `<RoomLeaveButton />` і `<RoomCodeCard />`. Хук вже бере на себе Realtime-підписку, мобільний reconnect (`visibilitychange`/`online`/`offline`/`pageshow`), 5с fallback-polling, `PGRST116` vs мережеву помилку, `lobbyExpiresAt`, 5-хв heartbeat хоста, автозавершення при `≤ 1` гравці, `cleanupStaleRooms` і race-safe оновлення (`patchRoom`).
 2. **Вільний `JoinScreen`:** стартовий екран підключення **не замикається** в жорстку оболонку — гра вільно додає власний дизайн, налаштування, режими та форми, викликаючи `createRoom(...)` і `joinRoom(...)`.
 3. **Escape hatch (аварійний вихід):** нижній рівень (`src/lib/supabase.js` і `src/lib/roomSession.js`) залишається публічним. Якщо гра потребує нестандартної мережевої моделі (наприклад, специфічних каналів Broadcast/Presence, додаткових запитів до БД або власної логіки життєвого циклу), **дозволено** перевизначати опції `useMultiplayerRoom`, поєднувати хук із прямими викликами `supabase` (як у `fake-fact`), або працювати напряму через `roomSession.js` + `supabase.js` — без жодних змін у ядрі платформи.
 
 ---
 
-## Платформний API (`useMultiplayerRoom`, `RoomStatusBanner`, `RoomLeaveButton`)
+## Платформний API (`useMultiplayerRoom`, `RoomStatusBanner`, `RoomLeaveButton`, `RoomCodeCard`)
 
 ```js
 import { useMultiplayerRoom, generateRoomCode } from "../../lib/useMultiplayerRoom";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
+import RoomCodeCard from "../../components/RoomCodeCard";
 ```
 
 ### Конфігуровані опції `useMultiplayerRoom(gameSlug, options)`
@@ -107,6 +108,7 @@ await patchRoom(
 
 - `<RoomStatusBanner status={connStatus} onRetry={forceReconnect} style={...} />` — банер втрати мережі / перепідключення.
 - `<RoomLeaveButton isHost={isHost} onLeave={leaveRoom} hostConfirm="..." playerConfirm="..." />` — портал кнопки `🗑 Розпустити` / `🚪 Вийти` у `#game-header-action`.
+- `<RoomCodeCard code={roomCode} />` — єдина клікабельна картка коду кімнати в лобі з копіюванням у буфер обміну та підтвердженням `✓ Код скопійовано!`.
 
 ---
 
@@ -123,6 +125,7 @@ import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import GameRules from "../../components/GameRules";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
+import RoomCodeCard from "../../components/RoomCodeCard";
 
 const GAME_SLUG = "my-mp-game"; // ОБОВ'ЯЗКОВО збігається зі slug у registry.js
 const MIN_PLAYERS = 3;
@@ -243,12 +246,7 @@ export default function MyMultiplayerGame() {
 
       {phase === "lobby" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ background: "var(--bg2)", borderRadius: "var(--radius)", padding: 20, textAlign: "center" }}>
-            <p style={{ color: "var(--text2)", margin: "0 0 4px", fontSize: 14 }}>Код кімнати</p>
-            <p style={{ color: "var(--accent2)", fontSize: 44, fontWeight: 700, margin: 0, letterSpacing: 8 }}>
-              {roomCode}
-            </p>
-          </div>
+          <RoomCodeCard code={roomCode} />
           <p style={{ color: "var(--text2)", margin: 0 }}>
             Гравці ({gameState.players.length}/{MAX_PLAYERS}):{" "}
             {gameState.players.map((p) => p.name).join(", ")}
@@ -326,7 +324,7 @@ create table rooms (
 
 - [ ] Зареєстровано в `src/games/registry.js` із системним тегом `"мультиплеєр"`.
 - [ ] Використано `useMultiplayerRoom(GAME_SLUG, options)` (або обґрунтований escape hatch через `roomSession.js` + `supabase.js`).
-- [ ] На екранах активної кімнати підключено `<RoomLeaveButton />` і `<RoomStatusBanner />`, а на `JoinScreen` — `<GameRules />`.
+- [ ] На екранах активної кімнати підключено `<RoomLeaveButton />` і `<RoomStatusBanner />`, у лобі — `<RoomCodeCard code={roomCode} />`, а на `JoinScreen` — `<GameRules />`.
 - [ ] Усі одночасні дії гравців (голоси, відповіді, готовність) записуються через `patchRoom`, щоб уникнути race condition у JSONB.
 - [ ] В `onPlayerLeave` очищаються специфічні поля гри (голоси, ролі, статуси), а таймери зберігають кінцевий timestamp (`endsAt`) у `gameState`.
 - [ ] При перезапуску в лобі (`handleRestart`) оновлюється `lobbyExpiresAt`.

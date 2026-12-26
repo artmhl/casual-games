@@ -3,6 +3,7 @@ import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import GameRules from "../../components/GameRules";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
+import RoomCodeCard from "../../components/RoomCodeCard";
 
 const GAME_SLUG = "mafia";
 
@@ -561,12 +562,7 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onStart }) {
 
   return (
     <div style={S.col}>
-      <div style={{ ...S.card, ...S.center, gap: 8, background: "linear-gradient(135deg,rgba(124,106,247,0.08),rgba(167,139,250,0.04))", border: "1px solid rgba(167,139,250,0.25)" }}>
-        <p style={{ ...S.sub, fontSize: "0.8rem" }}>Код кімнати — поділись з друзями</p>
-        <p style={{ fontSize: "3.2rem", fontWeight: 800, letterSpacing: "0.35em", color: "var(--accent2)", margin: 0, lineHeight: 1 }}>
-          {roomCode}
-        </p>
-      </div>
+      <RoomCodeCard code={roomCode} />
 
       {timeLeft != null && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 2px" }}>
