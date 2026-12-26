@@ -341,7 +341,7 @@ function HandoffScreen({ name, onReady }) {
   );
 }
 
-function ForeheadScreen({ name, onReady }) {
+function ForeheadScreen({ onReady }) {
   return (
     <div style={{
       display: "flex", flexDirection: "column", alignItems: "center",

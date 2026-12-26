@@ -5,7 +5,6 @@ import HomePage from "./components/HomePage";
 import GamePage from "./components/GamePage";
 import NotFound from "./components/NotFound";
 import LoadingScreen from "./components/LoadingScreen";
-import "./index.css";
 
 export default function App() {
   return (

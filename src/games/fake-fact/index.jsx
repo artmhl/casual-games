@@ -1,20 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { supabase } from "../../lib/supabase";
-import {
-  saveRoomSession,
-  loadRoomSession,
-  clearRoomSession,
-  cleanupStaleRooms,
-} from "../../lib/roomSession";
+import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import GameRules from "../../components/GameRules";
+import RoomStatusBanner from "../../components/RoomStatusBanner";
+import RoomLeaveButton from "../../components/RoomLeaveButton";
 import content from "./content.json";
 
 const GAME_SLUG = "fake-fact";
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 10;
 const LOBBY_TTL_MS = 10 * 60 * 1000; // 10 хв очікування в лобі
-const HEARTBEAT_MS = 5 * 60 * 1000; // 5 хв оновлення updated_at активної гри
 const VOTE_SECONDS = 35;
 
 const CATEGORIES = content.categories;
@@ -26,11 +21,6 @@ const CATEGORY_COUNTS = FACTS.reduce((acc, f) => {
 }, {});
 
 // ─── УТИЛІТИ ─────────────────────────────────────────────────────────────────
-
-function generateCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-}
 
 function shuffle(arr) {
   const a = [...arr];
@@ -427,71 +417,6 @@ function FactCard({ round, roundNumber, totalRounds, revealedAnswer }) {
         ))}
       </p>
     </div>
-  );
-}
-
-function ConnectionBanner({ status, onRetry }) {
-  if (status === "connected") return null;
-  const isOffline = status === "offline";
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-        padding: "10px 14px",
-        borderRadius: "var(--radius-sm)",
-        background: isOffline ? "rgba(239,68,68,0.14)" : "rgba(245,158,11,0.14)",
-        border: `1px solid ${isOffline ? "rgba(239,68,68,0.35)" : "rgba(245,158,11,0.35)"}`,
-        color: isOffline ? "#fca5a5" : "#fcd34d",
-        fontSize: "0.85rem",
-        fontWeight: 600,
-      }}
-    >
-      <span>
-        {isOffline
-          ? "📡 Немає інтернету. Сесію збережено — чекаємо зв'язок..."
-          : "🔄 Відновлення з'єднання з кімнатою..."}
-      </span>
-      <button
-        onClick={onRetry}
-        style={{
-          background: "var(--bg2)",
-          color: "var(--text)",
-          border: "1px solid var(--bg3)",
-          borderRadius: 8,
-          padding: "6px 10px",
-          fontSize: "0.8rem",
-          fontWeight: 600,
-          cursor: "pointer",
-          fontFamily: "inherit",
-          flexShrink: 0,
-        }}
-      >
-        Оновити
-      </button>
-    </div>
-  );
-}
-
-function LeaveButtonPortal({ isHost, leaveRoom }) {
-  const slot = document.getElementById("game-header-action");
-  if (!slot) return null;
-  return createPortal(
-    <button
-      className="back-btn"
-      onClick={() => {
-        const msg = isHost
-          ? "Ви дійсно хочете розпустити кімнату?"
-          : "Ви дійсно хочете вийти з кімнати?";
-        if (window.confirm(msg)) leaveRoom();
-      }}
-      style={{ color: "#ef4444" }}
-    >
-      {isHost ? "🗑 Розпустити" : "🚪 Вийти"}
-    </button>,
-    slot
   );
 }
 
@@ -1729,285 +1654,81 @@ function FinalScreen({ gameState, playerName, isHost, onRestart }) {
 // ─── ГОЛОВНИЙ КОМПОНЕНТ ───────────────────────────────────────────────────────
 
 export default function FakeFactGame() {
-  const [savedSession] = useState(() => loadRoomSession(GAME_SLUG));
-  const [roomCode, setRoomCode] = useState(() => savedSession?.roomCode || "");
   const [codeInput, setCodeInput] = useState("");
-  const [playerName, setPlayerName] = useState(() => savedSession?.playerName || "");
-  const [gameState, setGameState] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [connStatus, setConnStatus] = useState(() =>
-    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connected"
-  );
-  const [reconnectTick, setReconnectTick] = useState(0);
-
-  const hiddenAtRef = useRef(null);
-  const connStatusRef = useRef(connStatus);
   const transitionLockRef = useRef("");
 
-  useEffect(() => {
-    connStatusRef.current = connStatus;
-  }, [connStatus]);
-
-  const isHost = Boolean(gameState && gameState.host === playerName);
-
-  const resetLocalRoom = useCallback((message = "") => {
-    clearRoomSession(GAME_SLUG);
-    setRoomCode("");
-    setGameState(null);
-    setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connected");
-    setError(message);
-  }, []);
-
-  const syncRoom = useCallback(async () => {
-    if (!roomCode) return;
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setConnStatus("offline");
-      return;
-    }
-
-    try {
-      const { data, error: fetchError } = await supabase
-        .from("rooms")
-        .select("state")
-        .eq("code", roomCode)
-        .eq("game", GAME_SLUG)
-        .single();
-
-      if (fetchError) {
-        if (fetchError.code === "PGRST116") {
-          resetLocalRoom("Кімнату закрито або час очікування вийшов.");
-        } else {
-          setConnStatus("reconnecting");
-        }
-        return;
-      }
-
-      if (!data?.state || data.state.phase === "deleted") {
-        resetLocalRoom("Хост розпустив кімнату.");
-        return;
-      }
-
-      if (!data.state.players?.some((p) => p.name === playerName)) {
-        resetLocalRoom("Тебе немає у списку гравців цієї кімнати.");
-        return;
-      }
-
-      setGameState(data.state);
-      setConnStatus("connected");
-    } catch {
-      setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-    }
-  }, [roomCode, playerName, resetLocalRoom]);
-
-  const forceReconnect = useCallback(() => {
-    setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-    syncRoom();
-    setReconnectTick((t) => t + 1);
-  }, [syncRoom]);
-
-  // Збереження сесії в localStorage + cookie
-  useEffect(() => {
-    if (roomCode && playerName) {
-      saveRoomSession(GAME_SLUG, { roomCode, playerName });
-    }
-  }, [roomCode, playerName]);
-
-  // ── 1. Підписка на Realtime з автоперепідключенням ─────────────────────────
-  useEffect(() => {
-    if (!roomCode) return;
-
-    let isActive = true;
-    let retryTimer = null;
-
-    syncRoom();
-
-    const channel = supabase
-      .channel(`${GAME_SLUG}:${roomCode}:${reconnectTick}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rooms", filter: `code=eq.${roomCode}` },
-        (payload) => {
-          if (!isActive) return;
-
-          if (
-            payload.eventType === "DELETE" ||
-            (payload.eventType === "UPDATE" && payload.new?.state?.phase === "deleted")
-          ) {
-            resetLocalRoom("Хост розпустив кімнату.");
-            return;
+  const {
+    roomCode,
+    playerName,
+    setPlayerName,
+    gameState,
+    isHost,
+    busy,
+    error,
+    connStatus,
+    createRoom,
+    joinRoom,
+    leaveRoom,
+    updateRoom,
+    patchRoom,
+    forceReconnect,
+    resetLocalRoom,
+  } = useMultiplayerRoom(GAME_SLUG, {
+    minPlayers: MIN_PLAYERS,
+    maxPlayers: MAX_PLAYERS,
+    lobbyTtlMs: LOBBY_TTL_MS,
+    codeAlphabet: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+    createPlayer: createFreshPlayer,
+    createInitialState: () => ({
+      settings: {
+        totalRounds: 5,
+        writeSeconds: 60,
+        voteSeconds: VOTE_SECONDS,
+        categories: CATEGORIES.map((c) => c.id),
+      },
+      usedFactIds: [],
+      roundNumber: 0,
+      round: null,
+    }),
+    onPlayerLeave: (state, leavingName) => {
+      const remaining = (state.players || []).filter((p) => p.name !== leavingName);
+      const nextRound = state.round
+        ? {
+            ...state.round,
+            submissions: Object.fromEntries(
+              Object.entries(state.round.submissions || {}).filter(([k]) => k !== leavingName)
+            ),
+            votes: Object.fromEntries(
+              Object.entries(state.round.votes || {}).filter(([k]) => k !== leavingName)
+            ),
+            likes: Object.fromEntries(
+              Object.entries(state.round.likes || {}).filter(([k]) => k !== leavingName)
+            ),
+            revealReady: Object.fromEntries(
+              Object.entries(state.round.revealReady || {}).filter(([k]) => k !== leavingName)
+            ),
+            scoreboardReady: Object.fromEntries(
+              Object.entries(state.round.scoreboardReady || {}).filter(([k]) => k !== leavingName)
+            ),
           }
+        : null;
 
-          if (payload.eventType === "UPDATE" && payload.new?.state) {
-            const nextState = payload.new.state;
-            if (!nextState.players?.some((p) => p.name === playerName)) {
-              resetLocalRoom("Тебе видалено з кімнати.");
-              return;
-            }
-            setGameState(nextState);
-            setConnStatus("connected");
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (!isActive) return;
-        if (status === "SUBSCRIBED") {
-          setConnStatus("connected");
-          syncRoom();
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-          if (typeof navigator === "undefined" || navigator.onLine) {
-            clearTimeout(retryTimer);
-            retryTimer = setTimeout(() => {
-              if (isActive) setReconnectTick((t) => t + 1);
-            }, 3000);
-          }
-        }
-      });
-
-    return () => {
-      isActive = false;
-      clearTimeout(retryTimer);
-      supabase.removeChannel(channel);
-    };
-  }, [roomCode, playerName, reconnectTick, syncRoom, resetLocalRoom]);
-
-  // ── 2. Стійкість на смартфонах (згортання, блокування, мережа, iOS bfcache) ─
-  useEffect(() => {
-    if (!roomCode) return;
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAtRef.current = Date.now();
-        return;
-      }
-      const awayMs = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
-      hiddenAtRef.current = null;
-      syncRoom();
-      if (awayMs > 15000 || connStatusRef.current !== "connected") {
-        setReconnectTick((t) => t + 1);
-      }
-    };
-
-    const handleOnline = () => {
-      setConnStatus("reconnecting");
-      syncRoom();
-      setReconnectTick((t) => t + 1);
-    };
-
-    const handleOffline = () => setConnStatus("offline");
-
-    const handlePageShow = (event) => {
-      if (event.persisted) {
-        syncRoom();
-        setReconnectTick((t) => t + 1);
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    window.addEventListener("pageshow", handlePageShow);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("pageshow", handlePageShow);
-    };
-  }, [roomCode, syncRoom]);
-
-  // ── 3. Резервний polling, поки WebSocket перепідключається ─────────────────
-  useEffect(() => {
-    if (!roomCode || connStatus === "connected") return;
-    const pollId = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) syncRoom();
-    }, 5000);
-    return () => clearInterval(pollId);
-  }, [roomCode, connStatus, syncRoom]);
-
-  // ── 4. Автовидалення неактивного лобі за серверним часом (хост) ────────────
-  useEffect(() => {
-    if (!isHost || !roomCode || gameState?.phase !== "lobby") return;
-    const expiresAt = gameState.lobbyExpiresAt || Date.now() + LOBBY_TTL_MS;
-    const remainingMs = Math.max(0, expiresAt - Date.now());
-    const timerId = setTimeout(() => {
-      supabase.from("rooms").delete().eq("code", roomCode).then(() => {
-        resetLocalRoom("Час очікування в лобі вийшов (10 хв). Кімнату видалено.");
-      });
-    }, remainingMs);
-    return () => clearTimeout(timerId);
-  }, [isHost, roomCode, gameState?.phase, gameState?.lobbyExpiresAt, resetLocalRoom]);
-
-  // ── 5. Heartbeat хоста (підтримка updated_at для довгих партій) ────────────
-  useEffect(() => {
-    if (!isHost || !roomCode) return;
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) {
-        supabase.from("rooms").update({ updated_at: new Date().toISOString() }).eq("code", roomCode).then(() => { });
-      }
-    }, HEARTBEAT_MS);
-    return () => clearInterval(id);
-  }, [isHost, roomCode]);
-
-  // ── 6. Автозавершення гри, якщо всі гравці вийшли і лишився ≤ 1 ───────────
-  useEffect(() => {
-    if (!roomCode || !gameState || gameState.phase === "lobby") return;
-    if (Array.isArray(gameState.players) && gameState.players.length <= 1) {
-      if (isHost) {
-        supabase
-          .from("rooms")
-          .update({ state: { phase: "deleted" } })
-          .eq("code", roomCode)
-          .then(() => supabase.from("rooms").delete().eq("code", roomCode));
-      }
-      resetLocalRoom("Всі гравці вийшли. Гру завершено.");
-    }
-  }, [roomCode, gameState, isHost, resetLocalRoom]);
-
-  // ── Оновлення стану (хост) ─────────────────────────────────────────────────
-  const updateRoom = useCallback(
-    async (newState) => {
-      if (!roomCode) return false;
-      try {
-        const { error: updateErr } = await supabase
-          .from("rooms")
-          .update({ state: newState, updated_at: new Date().toISOString() })
-          .eq("code", roomCode);
-        if (updateErr) {
-          setConnStatus("reconnecting");
-          return false;
-        }
-        return true;
-      } catch {
-        setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-        return false;
-      }
+      return { ...state, players: remaining, round: nextRound };
     },
-    [roomCode]
-  );
+    messages: {
+      lobbyExpired: "Час очікування в лобі вийшов (10 хв). Кімнату видалено.",
+    },
+  });
 
   // ── Стійкий merge дій гравців (захист від паралельних кліків у JSONB) ─────
   const patchRoundField = useCallback(
-    async (field, key, value, expectedPhase, expectedRoundId) => {
-      if (!roomCode) return false;
-
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const { data, error: readErr } = await supabase
-            .from("rooms")
-            .select("state")
-            .eq("code", roomCode)
-            .eq("game", GAME_SLUG)
-            .single();
-
-          if (readErr || !data?.state) return false;
-          const cur = data.state;
+    (field, key, value, expectedPhase, expectedRoundId) =>
+      patchRoom(
+        (cur) => {
           if (cur.phase !== expectedPhase || cur.round?.id !== expectedRoundId) {
-            return false;
+            return null;
           }
-
-          const merged = {
+          return {
             ...cur,
             round: {
               ...cur.round,
@@ -2017,44 +1738,15 @@ export default function FakeFactGame() {
               },
             },
           };
-
-          const { error: writeErr } = await supabase
-            .from("rooms")
-            .update({ state: merged, updated_at: new Date().toISOString() })
-            .eq("code", roomCode);
-
-          if (writeErr) continue;
-          setGameState(merged);
-
-          // Коротка перевірка через 320 мс, чи не перезаписав нас паралельний запит сусіда
-          await new Promise((r) => setTimeout(r, 320));
-          const { data: checkData } = await supabase
-            .from("rooms")
-            .select("state")
-            .eq("code", roomCode)
-            .eq("game", GAME_SLUG)
-            .single();
-
-          if (
-            !checkData?.state ||
-            checkData.state.phase !== expectedPhase ||
-            checkData.state.round?.id !== expectedRoundId
-          ) {
-            return true;
-          }
-
-          const savedVal = checkData.state.round?.[field]?.[key];
-          if (JSON.stringify(savedVal) === JSON.stringify(value)) {
-            return true;
-          }
-        } catch {
-          setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-          return false;
+        },
+        {
+          verify: (latest) =>
+            latest.phase !== expectedPhase ||
+            latest.round?.id !== expectedRoundId ||
+            JSON.stringify(latest.round?.[field]?.[key]) === JSON.stringify(value),
         }
-      }
-      return false;
-    },
-    [roomCode]
+      ),
+    [patchRoom]
   );
 
   // ── Переходи фаз (тільки хост) ─────────────────────────────────────────────
@@ -2179,166 +1871,6 @@ export default function FakeFactGame() {
     }
   }, [isHost, gameState, advanceVoteToReveal]);
 
-  // ── Керування кімнатою ─────────────────────────────────────────────────────
-
-  async function createRoom() {
-    const name = playerName.trim();
-    if (!name || busy) return;
-    setError("");
-    setBusy(true);
-    cleanupStaleRooms(supabase, GAME_SLUG);
-
-    const code = generateCode();
-    const initialState = {
-      phase: "lobby",
-      host: name,
-      players: [createFreshPlayer(name)],
-      settings: {
-        totalRounds: 5,
-        writeSeconds: 60,
-        voteSeconds: VOTE_SECONDS,
-        categories: CATEGORIES.map((c) => c.id),
-      },
-      usedFactIds: [],
-      roundNumber: 0,
-      round: null,
-      lobbyExpiresAt: Date.now() + LOBBY_TTL_MS,
-    };
-
-    try {
-      const { error: insertError } = await supabase
-        .from("rooms")
-        .insert({ code, game: GAME_SLUG, state: initialState });
-      if (insertError) {
-        setError("Помилка створення кімнати. Спробуй ще раз.");
-        setBusy(false);
-        return;
-      }
-
-      saveRoomSession(GAME_SLUG, { roomCode: code, playerName: name });
-      setPlayerName(name);
-      setRoomCode(code);
-      setGameState(initialState);
-      setConnStatus("connected");
-    } catch {
-      setError("Немає з'єднання з сервером.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function joinRoom() {
-    const name = playerName.trim();
-    const code = codeInput.trim().toUpperCase();
-    if (!name || code.length < 4 || busy) return;
-    setError("");
-    setBusy(true);
-
-    try {
-      const { data, error: selectErr } = await supabase
-        .from("rooms")
-        .select("state")
-        .eq("code", code)
-        .eq("game", GAME_SLUG)
-        .single();
-
-      if (selectErr || !data?.state || data.state.phase === "deleted") {
-        setError("Кімнату не знайдено.");
-        setBusy(false);
-        return;
-      }
-      if (data.state.phase !== "lobby") {
-        setError("Гра вже почалася.");
-        setBusy(false);
-        return;
-      }
-      if (data.state.players.some((p) => p.name === name)) {
-        setError(`Ім'я "${name}" вже зайняте.`);
-        setBusy(false);
-        return;
-      }
-      if (data.state.players.length >= MAX_PLAYERS) {
-        setError(`Кімната заповнена (макс. ${MAX_PLAYERS}).`);
-        setBusy(false);
-        return;
-      }
-
-      const newState = {
-        ...data.state,
-        players: [...data.state.players, createFreshPlayer(name)],
-      };
-      const { error: updateErr } = await supabase
-        .from("rooms")
-        .update({ state: newState, updated_at: new Date().toISOString() })
-        .eq("code", code);
-
-      if (updateErr) {
-        setError("Не вдалося приєднатись. Спробуй ще раз.");
-        setBusy(false);
-        return;
-      }
-
-      saveRoomSession(GAME_SLUG, { roomCode: code, playerName: name });
-      setPlayerName(name);
-      setRoomCode(code);
-      setGameState(newState);
-      setConnStatus("connected");
-    } catch {
-      setError("Немає з'єднання з сервером.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function leaveRoom() {
-    if (!roomCode) return;
-    const codeToLeave = roomCode;
-    const stateSnapshot = gameState;
-    const hostLeaving = isHost;
-    const leavingName = playerName;
-
-    resetLocalRoom();
-
-    try {
-      if (hostLeaving) {
-        await supabase.from("rooms").update({ state: { phase: "deleted" } }).eq("code", codeToLeave);
-        await supabase.from("rooms").delete().eq("code", codeToLeave);
-      } else if (stateSnapshot?.players) {
-        const remaining = stateSnapshot.players.filter((p) => p.name !== leavingName);
-        const nextRound = stateSnapshot.round
-          ? {
-            ...stateSnapshot.round,
-            submissions: Object.fromEntries(
-              Object.entries(stateSnapshot.round.submissions || {}).filter(([k]) => k !== leavingName)
-            ),
-            votes: Object.fromEntries(
-              Object.entries(stateSnapshot.round.votes || {}).filter(([k]) => k !== leavingName)
-            ),
-            likes: Object.fromEntries(
-              Object.entries(stateSnapshot.round.likes || {}).filter(([k]) => k !== leavingName)
-            ),
-            revealReady: Object.fromEntries(
-              Object.entries(stateSnapshot.round.revealReady || {}).filter(([k]) => k !== leavingName)
-            ),
-            scoreboardReady: Object.fromEntries(
-              Object.entries(stateSnapshot.round.scoreboardReady || {}).filter(([k]) => k !== leavingName)
-            ),
-          }
-          : null;
-
-        await supabase
-          .from("rooms")
-          .update({
-            state: { ...stateSnapshot, players: remaining, round: nextRound },
-            updated_at: new Date().toISOString(),
-          })
-          .eq("code", codeToLeave);
-      }
-    } catch {
-      // Локальну сесію вже очищено
-    }
-  }
-
   // ── Дії хоста в грі ────────────────────────────────────────────────────────
 
   function startNewRound(baseState, nextRoundNum) {
@@ -2435,8 +1967,10 @@ export default function FakeFactGame() {
         setPlayerName={setPlayerName}
         codeInput={codeInput}
         setCodeInput={setCodeInput}
-        onCreate={createRoom}
-        onJoin={joinRoom}
+        onCreate={() => createRoom()}
+        onJoin={() => {
+          if (codeInput.trim().length >= 4) joinRoom(playerName, codeInput);
+        }}
         error={error}
         busy={busy}
       />
@@ -2446,7 +1980,7 @@ export default function FakeFactGame() {
   if (!gameState) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 14, textAlign: "center", padding: "36px 0" }}>
-        <ConnectionBanner status={connStatus} onRetry={forceReconnect} />
+        <RoomStatusBanner status={connStatus} onRetry={forceReconnect} />
         <div style={{ fontSize: "2.6rem" }}>⏳</div>
         <p style={{ margin: 0, fontWeight: 700, fontSize: "1.05rem" }}>Відновлення сесії...</p>
         <p style={{ margin: 0, color: "var(--text2)", fontSize: "0.9rem" }}>
@@ -2463,8 +1997,8 @@ export default function FakeFactGame() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <LeaveButtonPortal isHost={isHost} leaveRoom={leaveRoom} />
-      <ConnectionBanner status={connStatus} onRetry={forceReconnect} />
+      <RoomLeaveButton isHost={isHost} onLeave={leaveRoom} />
+      <RoomStatusBanner status={connStatus} onRetry={forceReconnect} />
 
       {phase === "lobby" && (
         <LobbyScreen

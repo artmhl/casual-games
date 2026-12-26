@@ -23,13 +23,16 @@ export default function GamePage({ game }) {
 function GamePageInner({ game }) {
   const GameComponent = game.component;
 
-  const [showResumePrompt, setShowResumePrompt] = useState(() => {
+  const [initialPrompt] = useState(() => {
     // Якщо активна мультиплеєрна кімната — не перекриваємо її локальним екраном
-    if (loadRoomSession(game.slug)) return false;
-    return Boolean(loadLocalSession(game.slug) && shouldPromptLocalResume());
+    if (loadRoomSession(game.slug)) return { show: false, savedAt: null };
+    const saved = loadLocalSession(game.slug);
+    if (!saved || !shouldPromptLocalResume()) return { show: false, savedAt: null };
+    return { show: true, savedAt: saved.savedAt || null };
   });
 
-  const [savedAt] = useState(() => loadLocalSession(game.slug)?.savedAt || null);
+  const [showResumePrompt, setShowResumePrompt] = useState(initialPrompt.show);
+  const savedAt = initialPrompt.savedAt;
 
   function handleContinue() {
     setShowResumePrompt(false);

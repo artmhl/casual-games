@@ -31,26 +31,38 @@ npm install
 npm run dev
 ```
 
+### 3. Перевірка якості
+```bash
+npm run lint
+npm run build
+```
+
 ---
 
 ## Структура проєкту
 
 ```text
-vercel.json               ← SPA rewrite для коректних перезавантажень на Vercel
+vercel.json                    ← SPA rewrite для коректних перезавантажень на Vercel
+README_AI.md                   ← базовий гайд і маршрутизатор для ШІ
+docs/
+├── LOCAL.md                   ← специфікація локальних ігор
+├── MULTIPLAYER.md             ← специфікація онлайн-ігор (useMultiplayerRoom + escape hatch)
+└── UNIVERSAL.md               ← специфікація універсальних ігор
 src/
 ├── games/
-│   ├── registry.js       ← реєстр ігор та їх метадані (єдиний файл, що змінюється)
+│   ├── registry.js            ← реєстр ігор та їх метадані (єдиний файл ядра, що оновлюється)
 │   └── <slug>/
-│       ├── index.jsx     ← основний компонент (або екран вибору режиму)
-│       ├── local.jsx     ← (опціонально) логіка локальної гри
-│       ├── multiplayer.jsx ← (опціонально) логіка онлайн-гри
-│       └── content.json  ← (опціонально) база контенту гри
+│       ├── index.jsx          ← основний компонент (або екран вибору режиму)
+│       ├── local.jsx          ← (опціонально) логіка локальної гри
+│       ├── multiplayer.jsx    ← (опціонально) логіка онлайн-гри
+│       └── content.json       ← (опціонально) база контенту гри
 ├── lib/
-│   ├── supabase.js       ← спільний Supabase-клієнт для мультиплеєра
-│   ├── roomSession.js    ← збереження онлайн-сесій та очищення старих кімнат
-│   └── localSession.js   ← збереження локальних партій і списків гравців
-├── components/           ← статичне ядро UI (HomePage, GamePage, GameRules тощо)
-└── index.css             ← глобальні стилі та CSS-змінні
+│   ├── localSession.js        ← локальні партії, списки гравців і налаштування
+│   ├── useMultiplayerRoom.js  ← гнучкий хук онлайн-кімнат (Realtime, reconnect, patchRoom)
+│   ├── roomSession.js         ← збереження онлайн-сесій та очищення старих кімнат
+│   └── supabase.js            ← спільний Supabase-клієнт для мультиплеєра
+├── components/                ← ядро UI (HomePage, GamePage, GameRules, RoomStatusBanner, RoomLeaveButton)
+└── index.css                  ← глобальні стилі та CSS-змінні
 ```
 
 Кожна гра доступна за адресою `/games/<slug>`.
@@ -59,7 +71,7 @@ src/
 
 ## Як додати нову гру
 
-Детальна інструкція та готові шаблони для ШІ — у [README_AI.md](README_AI.md).
+Детальна модульна інструкція для ШІ починається з [README_AI.md](README_AI.md) і розгалужується на [docs/LOCAL.md](docs/LOCAL.md), [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) та [docs/UNIVERSAL.md](docs/UNIVERSAL.md).
 
 **1. Створи папку гри та компонент:**
 ```jsx
@@ -105,4 +117,4 @@ export default games;
 
 - Гра — повністю самодостатній React-компонент у межах `src/games/<slug>/`.
 - Не імпортує нічого з інших ігор і не змінює ядро платформи.
-- Використовує платформні утиліти: `src/components/GameRules.jsx` (правила на першому екрані), `src/lib/localSession.js` (локальні сесії), `src/lib/supabase.js` і `src/lib/roomSession.js` (мультиплеєр).
+- Використовує платформні утиліти: `GameRules`, `localSession.js`, `useMultiplayerRoom.js`, `RoomStatusBanner`, `RoomLeaveButton` (а для нестандартних онлайн-сценаріїв — прямий доступ до `roomSession.js` і `supabase.js`).

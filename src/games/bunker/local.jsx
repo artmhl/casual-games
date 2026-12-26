@@ -443,8 +443,8 @@ function Setup({ onStart }) {
         style={{ fontSize: "1.1rem", padding: "16px" }}
       >
         {canStart
-          ? `🚀 Почати гру (${players.length} гравців)`
-          : `Потрібно ще ${3 - players.length} гравець${3 - players.length > 1 ? "ів" : ""}`}
+          ? `🚀 Почати гру (${players.length} ${players.length <= 4 ? "гравці" : "гравців"})`
+          : `Потрібно ще ${3 - players.length} ${3 - players.length === 1 ? "гравець" : "гравці"}`}
       </button>
     </div>
   );

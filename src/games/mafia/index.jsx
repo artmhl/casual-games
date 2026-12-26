@@ -1,16 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
-import { supabase } from "../../lib/supabase";
-import {
-  saveRoomSession,
-  loadRoomSession,
-  clearRoomSession,
-  cleanupStaleRooms,
-} from "../../lib/roomSession";
+import { useState, useEffect } from "react";
+import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import GameRules from "../../components/GameRules";
+import RoomStatusBanner from "../../components/RoomStatusBanner";
+import RoomLeaveButton from "../../components/RoomLeaveButton";
 
 const GAME_SLUG = "mafia";
-const HEARTBEAT_MS = 5 * 60 * 1000; // Оновлення updated_at кожні 5 хв
 
 /* ═══════════════════════════════════════════════
    ROLE REGISTRY — Add new roles here
@@ -42,11 +36,6 @@ const ROLE_DIST = {
 /* ═══════════════════════════════════════════════
    HELPERS
 ═══════════════════════════════════════════════ */
-function generateCode() {
-  const ch = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  return Array.from({ length: 4 }, () => ch[Math.floor(Math.random() * ch.length)]).join("");
-}
-
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -549,7 +538,7 @@ function JoinScreen({ onCreateRoom, onJoinRoom, error }) {
 /* ═══════════════════════════════════════════════
    SCREEN: LOBBY
 ═══════════════════════════════════════════════ */
-function LobbyScreen({ gameState, roomCode, playerName, isHost, onStart, onLeave }) {
+function LobbyScreen({ gameState, roomCode, playerName, isHost, onStart }) {
   const players = gameState?.players || [];
   const canStart = players.length >= 5;
 
@@ -560,12 +549,11 @@ function LobbyScreen({ gameState, roomCode, playerName, isHost, onStart, onLeave
     function tick() {
       const left = Math.max(0, Math.round((new Date(gameState.lobbyExpiresAt) - Date.now()) / 1000));
       setTimeLeft(left);
-      if (left === 0 && isHost) onLeave();
     }
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [gameState?.lobbyExpiresAt, isHost]); // eslint-disable-line
+  }, [gameState?.lobbyExpiresAt]);
 
   const mins = timeLeft != null ? Math.floor(timeLeft / 60) : null;
   const secs = timeLeft != null ? String(timeLeft % 60).padStart(2, "0") : null;
@@ -1196,68 +1184,62 @@ function EndGameScreen({ gameState, playerName, isHost, onRestart }) {
 }
 
 /* ═══════════════════════════════════════════════
-   CONNECTION STATUS BANNER
-═══════════════════════════════════════════════ */
-function ConnectionBanner({ status, onRetry }) {
-  if (status === "connected") return null;
-  const isOffline = status === "offline";
-  return (
-    <div style={{
-      display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10,
-      padding: "10px 14px", marginBottom: 14, borderRadius: "var(--radius-sm)",
-      background: isOffline ? "rgba(252,92,92,0.14)" : "rgba(246,173,85,0.14)",
-      border: `1px solid ${isOffline ? "rgba(252,92,92,0.35)" : "rgba(246,173,85,0.35)"}`,
-      color: isOffline ? "#fc8181" : "#f6ad55", fontSize: "0.85rem", fontWeight: 600,
-    }}>
-      <span>
-        {isOffline
-          ? "📡 Немає інтернету. Сесію збережено — чекаємо зв'язок..."
-          : "🔄 Відновлення з'єднання з кімнатою..."}
-      </span>
-      <button onClick={onRetry} style={{
-        background: "var(--bg2)", color: "var(--text)", border: "1px solid var(--bg3)",
-        borderRadius: 8, padding: "4px 10px", fontSize: "0.8rem", fontWeight: 600,
-        cursor: "pointer", fontFamily: "inherit", flexShrink: 0,
-      }}>
-        Оновити
-      </button>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════
    MAIN COMPONENT
 ═══════════════════════════════════════════════ */
 export default function MafiaGame() {
-  const [savedSession] = useState(() => loadRoomSession(GAME_SLUG));
-  const [playerName, setPlayerName] = useState(() => savedSession?.playerName || "");
-  const [roomCode, setRoomCode] = useState(() => savedSession?.roomCode || "");
-  const [gameState, setGameState] = useState(null);
-  const [error, setError] = useState("");
-  const [inRoom, setInRoom] = useState(() => Boolean(savedSession?.roomCode && savedSession?.playerName));
-  const [connStatus, setConnStatus] = useState(() =>
-    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connected"
-  );
-  const [reconnectTick, setReconnectTick] = useState(0);
-
-  const hiddenAtRef = useRef(null);
-  const connStatusRef = useRef(connStatus);
-  useEffect(() => {
-    connStatusRef.current = connStatus;
-  }, [connStatus]);
-
-  const isHost = Boolean(gameState && playerName === gameState.host);
-
-  const resetRoom = useCallback((message = "") => {
-    clearRoomSession(GAME_SLUG);
-    try { localStorage.removeItem("mafia_session"); } catch { /* ignore */ }
-    setInRoom(false);
-    setRoomCode("");
-    setPlayerName("");
-    setGameState(null);
-    setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connected");
-    setError(message);
-  }, []);
+  const {
+    roomCode,
+    playerName,
+    gameState,
+    isHost,
+    inRoom,
+    error,
+    connStatus,
+    createRoom,
+    joinRoom,
+    leaveRoom,
+    updateRoom,
+    forceReconnect,
+    resetLocalRoom,
+  } = useMultiplayerRoom(GAME_SLUG, {
+    minPlayers: 5,
+    maxPlayers: 12,
+    lobbyTtlMs: 5 * 60 * 1000,
+    autoCloseOnSinglePlayer: false,
+    clearNameOnReset: true,
+    createInitialState: () => ({
+      nightNumber: 0,
+      round: 0,
+      winner: null,
+      donCheckUsed: false,
+    }),
+    isPlayerInRoom: (state, name) => {
+      const myRecord = state?.players?.find((p) => p.name === name);
+      return Boolean(myRecord && !myRecord.isLeft);
+    },
+    onPlayerLeave: (state, nameLeaving) => {
+      if (state.phase === "lobby") {
+        return {
+          ...state,
+          players: (state.players || []).filter((p) => p.name !== nameLeaving),
+        };
+      }
+      return {
+        ...state,
+        players: (state.players || []).map((p) =>
+          p.name === nameLeaving ? { ...p, isDead: true, isLeft: true } : p
+        ),
+      };
+    },
+    messages: {
+      createError: "Помилка створення. Спробуй ще раз.",
+      gameAlreadyStarted: "Гра вже розпочалась.",
+      nameTaken: (name) => `Ім'я "${name}" вже зайнято.`,
+      hostDissolved: "Ведучий завершив гру.",
+      removedFromRoom: "Тебе немає у списку активних гравців кімнати.",
+      kickedFromRoom: "Ти покинув(ла) кімнату.",
+    },
+  });
 
   /* ── Inject CSS animations ──────────────────────── */
   useEffect(() => {
@@ -1275,184 +1257,6 @@ export default function MafiaGame() {
     document.head.appendChild(el);
     return () => { const e = document.getElementById(ID); if (e) e.remove(); };
   }, []);
-
-  /* ── Save session (лобі + активна гра, localStorage + cookie) ───── */
-  useEffect(() => {
-    if (!inRoom || !playerName || !roomCode) return;
-    saveRoomSession(GAME_SLUG, { roomCode, playerName });
-  }, [inRoom, playerName, roomCode]);
-
-  /* ── Sync latest room state from DB ─────────────── */
-  const syncRoom = useCallback(async () => {
-    if (!roomCode) return;
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setConnStatus("offline");
-      return;
-    }
-
-    try {
-      const { data, error: fetchError } = await supabase
-        .from("rooms")
-        .select("state")
-        .eq("code", roomCode)
-        .eq("game", GAME_SLUG)
-        .single();
-
-      if (fetchError) {
-        // PGRST116 — кімнати справді немає в БД; мережеві помилки не скидають сесію
-        if (fetchError.code === "PGRST116") {
-          resetRoom("Кімнату закрито або час очікування вийшов.");
-        } else {
-          setConnStatus("reconnecting");
-        }
-        return;
-      }
-
-      if (!data?.state || data.state.phase === "deleted") {
-        resetRoom("Ведучий завершив гру.");
-        return;
-      }
-
-      const myRecord = data.state.players?.find(p => p.name === playerName);
-      if (!myRecord || myRecord.isLeft) {
-        resetRoom("Тебе немає у списку активних гравців кімнати.");
-        return;
-      }
-
-      setGameState(data.state);
-      setConnStatus("connected");
-    } catch {
-      setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-    }
-  }, [roomCode, playerName, resetRoom]);
-
-  const forceReconnect = useCallback(() => {
-    setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-    syncRoom();
-    setReconnectTick(t => t + 1);
-  }, [syncRoom]);
-
-  /* ── Subscribe to room with auto-reconnect ──────── */
-  useEffect(() => {
-    if (!roomCode) return;
-
-    let isActive = true;
-    let retryTimer = null;
-
-    syncRoom();
-
-    const ch = supabase
-      .channel(`mafia:${roomCode}:${reconnectTick}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rooms", filter: `code=eq.${roomCode}` },
-        (p) => {
-          if (!isActive) return;
-
-          if (p.eventType === "DELETE" || (p.eventType === "UPDATE" && p.new?.state?.phase === "deleted")) {
-            resetRoom("Ведучий завершив гру.");
-            return;
-          }
-
-          if (p.eventType === "UPDATE" && p.new?.state) {
-            const myRecord = p.new.state.players?.find(pl => pl.name === playerName);
-            if (!myRecord || myRecord.isLeft) {
-              resetRoom("Ти покинув(ла) кімнату.");
-              return;
-            }
-            setGameState(p.new.state);
-            setConnStatus("connected");
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (!isActive) return;
-        if (status === "SUBSCRIBED") {
-          setConnStatus("connected");
-          syncRoom();
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-          if (typeof navigator === "undefined" || navigator.onLine) {
-            clearTimeout(retryTimer);
-            retryTimer = setTimeout(() => {
-              if (isActive) setReconnectTick(t => t + 1);
-            }, 3000);
-          }
-        }
-      });
-
-    return () => {
-      isActive = false;
-      clearTimeout(retryTimer);
-      supabase.removeChannel(ch);
-    };
-  }, [roomCode, playerName, reconnectTick, syncRoom, resetRoom]);
-
-  /* ── Mobile resilience (sleep, app switch, network, iOS bfcache) ── */
-  useEffect(() => {
-    if (!roomCode) return;
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAtRef.current = Date.now();
-        return;
-      }
-      const awayMs = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
-      hiddenAtRef.current = null;
-      syncRoom();
-      if (awayMs > 15000 || connStatusRef.current !== "connected") {
-        setReconnectTick(t => t + 1);
-      }
-    };
-
-    const handleOnline = () => {
-      setConnStatus("reconnecting");
-      syncRoom();
-      setReconnectTick(t => t + 1);
-    };
-
-    const handleOffline = () => setConnStatus("offline");
-
-    const handlePageShow = (event) => {
-      if (event.persisted) {
-        syncRoom();
-        setReconnectTick(t => t + 1);
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    window.addEventListener("pageshow", handlePageShow);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("pageshow", handlePageShow);
-    };
-  }, [roomCode, syncRoom]);
-
-  /* ── Fallback polling while reconnecting ────────── */
-  useEffect(() => {
-    if (!roomCode || connStatus === "connected") return;
-    const pollId = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) syncRoom();
-    }, 5000);
-    return () => clearInterval(pollId);
-  }, [roomCode, connStatus, syncRoom]);
-
-  /* ── Host heartbeat (keeps updated_at fresh during long games) ──── */
-  useEffect(() => {
-    if (!isHost || !roomCode) return;
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) {
-        supabase.from("rooms").update({ updated_at: new Date().toISOString() }).eq("code", roomCode).then(() => {});
-      }
-    }, HEARTBEAT_MS);
-    return () => clearInterval(id);
-  }, [isHost, roomCode]);
-
 
   /* ── Game State Checks (Host Only) ──────────── */
   useEffect(() => {
@@ -1475,99 +1279,15 @@ export default function MafiaGame() {
         updateRoom({ ...gameState, phase: "endgame", winner });
       }
     }
-  }, [gameState, isHost]); // eslint-disable-line
+  }, [gameState, isHost, updateRoom]);
 
-  async function updateRoom(ns) {
-    if (!roomCode) return false;
-    try {
-      const { error: updateErr } = await supabase
-        .from("rooms")
-        .update({ state: ns, updated_at: new Date().toISOString() })
-        .eq("code", roomCode);
-      if (updateErr) {
-        setConnStatus("reconnecting");
-        return false;
-      }
-      return true;
-    } catch {
-      setConnStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
-      return false;
-    }
-  }
-
-  /* ── Create room ─────────────────────────────────── */
+  /* ── Create / Join ───────────────────────────────── */
   async function handleCreate(name) {
-    setError("");
-    cleanupStaleRooms(supabase, GAME_SLUG);
-
-    const code = generateCode();
-    const init = { phase: "lobby", host: name, players: [{ name }], nightNumber: 0, round: 0, winner: null, donCheckUsed: false, lobbyExpiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString() };
-    try {
-      const { error: e } = await supabase.from("rooms").insert({ code, game: GAME_SLUG, state: init });
-      if (e) { setError("Помилка створення. Спробуй ще раз."); return; }
-      saveRoomSession(GAME_SLUG, { roomCode: code, playerName: name });
-      setPlayerName(name); setRoomCode(code); setGameState(init); setInRoom(true); setConnStatus("connected");
-    } catch {
-      setError("Немає з'єднання з сервером.");
-    }
+    await createRoom(name);
   }
 
-  /* ── Join room ───────────────────────────────────── */
   async function handleJoin(name, code) {
-    setError("");
-    try {
-      const { data, error: selectErr } = await supabase
-        .from("rooms")
-        .select("state")
-        .eq("code", code)
-        .eq("game", GAME_SLUG)
-        .single();
-      if (selectErr || !data?.state || data.state.phase === "deleted") { setError("Кімнату не знайдено."); return; }
-      if (data.state.phase !== "lobby") { setError("Гра вже розпочалась."); return; }
-      if (data.state.players.some(p => p.name === name)) { setError(`Ім'я "${name}" вже зайнято.`); return; }
-      if (data.state.players.length >= 12) { setError("Кімната заповнена (макс. 12)."); return; }
-      const ns = { ...data.state, players: [...data.state.players, { name }] };
-      const { error: updateErr } = await supabase
-        .from("rooms")
-        .update({ state: ns, updated_at: new Date().toISOString() })
-        .eq("code", code);
-      if (updateErr) { setError("Не вдалося приєднатись. Спробуй ще раз."); return; }
-      saveRoomSession(GAME_SLUG, { roomCode: code, playerName: name });
-      setPlayerName(name); setRoomCode(code); setGameState(ns); setInRoom(true); setConnStatus("connected");
-    } catch {
-      setError("Немає з'єднання з сервером.");
-    }
-  }
-
-  /* ── Leave room ──────────────────────────────────── */
-  async function handleLeave() {
-    if (!roomCode) return;
-    const codeToLeave = roomCode;
-    const stateSnapshot = gameState;
-    const hostLeaving = isHost;
-    const nameLeaving = playerName;
-
-    resetRoom();
-
-    try {
-      if (hostLeaving) {
-        await supabase.from("rooms").update({ state: { phase: "deleted" } }).eq("code", codeToLeave);
-        await supabase.from("rooms").delete().eq("code", codeToLeave);
-      } else if (stateSnapshot?.players) {
-        if (stateSnapshot.phase === "lobby") {
-          const ns = { ...stateSnapshot, players: stateSnapshot.players.filter(p => p.name !== nameLeaving) };
-          await supabase.from("rooms").update({ state: ns, updated_at: new Date().toISOString() }).eq("code", codeToLeave);
-        } else {
-          const ns = {
-            ...stateSnapshot,
-            players: stateSnapshot.players.map(p => p.name === nameLeaving ? { ...p, isDead: true, isLeft: true } : p)
-          };
-          await supabase.from("rooms").update({ state: ns, updated_at: new Date().toISOString() }).eq("code", codeToLeave);
-        }
-      }
-    } catch {
-      // Локальну сесію вже очищено
-    }
+    await joinRoom(name, code);
   }
 
   /* ── Start game ──────────────────────────────────── */
@@ -1618,11 +1338,11 @@ export default function MafiaGame() {
 
   if (!gameState) return (
     <div style={{ ...S.center, padding: "40px 0", gap: 16 }}>
-      <ConnectionBanner status={connStatus} onRetry={forceReconnect} />
+      <RoomStatusBanner status={connStatus} onRetry={forceReconnect} style={{ marginBottom: 14, width: "100%" }} />
       <div style={{ fontSize: "2.5rem", animation: "maf-pulse 1.2s ease infinite" }}>⏳</div>
       <p style={{ color: "var(--text)", fontSize: "1rem", fontWeight: 700, margin: 0 }}>Відновлення сесії...</p>
       <p style={{ color: "var(--text2)", fontSize: "0.85rem", margin: 0 }}>Кімната {roomCode} · {playerName}</p>
-      <button className="btn-secondary" onClick={() => resetRoom()} style={{ marginTop: 8 }}>
+      <button className="btn-secondary" onClick={() => resetLocalRoom()} style={{ marginTop: 8 }}>
         Вийти на екран підключення
       </button>
     </div>
@@ -1630,20 +1350,16 @@ export default function MafiaGame() {
 
   const phase = gameState.phase;
 
-  const showExit = true;
-
   return (
     <>
-      {showExit && document.getElementById("game-header-action") && createPortal(
-        <button className="back-btn" onClick={() => {
-          if (window.confirm(isHost ? "Ви дійсно хочете завершити гру для всіх?" : "Ви дійсно хочете покинути гру?")) handleLeave();
-        }} style={{ color: "#ef4444" }}>
-          {isHost ? "🗑 Розпустити" : "🚪 Вийти"}
-        </button>,
-        document.getElementById("game-header-action")
-      )}
-      <ConnectionBanner status={connStatus} onRetry={forceReconnect} />
-      {phase === "lobby" && <LobbyScreen gameState={gameState} roomCode={roomCode} playerName={playerName} isHost={isHost} onStart={handleStart} onLeave={handleLeave} />}
+      <RoomLeaveButton
+        isHost={isHost}
+        onLeave={leaveRoom}
+        hostConfirm="Ви дійсно хочете завершити гру для всіх?"
+        playerConfirm="Ви дійсно хочете покинути гру?"
+      />
+      <RoomStatusBanner status={connStatus} onRetry={forceReconnect} style={{ marginBottom: 14 }} />
+      {phase === "lobby" && <LobbyScreen gameState={gameState} roomCode={roomCode} playerName={playerName} isHost={isHost} onStart={handleStart} />}
       {phase === "role_reveal" && <RoleRevealScreen gameState={gameState} playerName={playerName} onReady={handleReady} />}
       {phase === "night" && <NightScreen gameState={gameState} playerName={playerName} isHost={isHost} onUpdateRoom={updateRoom} />}
       {phase === "morning" && <MorningResultsScreen gameState={gameState} playerName={playerName} isHost={isHost} onContinue={handleMorningContinue} />}

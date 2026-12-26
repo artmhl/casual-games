@@ -142,7 +142,6 @@ export function cleanupStaleRooms(supabase, gameSlug, ttlMs = DEFAULT_STALE_ROOM
     .delete()
     .eq("game", gameSlug)
     .lt("updated_at", cutoff)
-    .then(() => {})
-    .catch(() => {});
+    .then(() => {}, () => {});
 }
 

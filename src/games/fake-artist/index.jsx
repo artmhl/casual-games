@@ -212,7 +212,7 @@ const S = {
     color: "#E53935",
     fontVariantNumeric: "tabular-nums",
     letterSpacing: 2,
-    animation: "pulse 0.6s ease-in-out infinite alternate",
+    animation: "fa-pulse 0.6s ease-in-out infinite alternate",
   },
   voteBtn: (selected, color) => ({
     display: "flex",
@@ -251,6 +251,7 @@ const INITIAL_FAKE_ARTIST_SESSION = {
   revealShown: false,
   paths: [],
   drawPhase: { playerIdx: 0, round: 1 },
+  discussionEndsAt: null,
   votePassIndex: 0,
   votePassShown: true,
   votes: {},
@@ -272,6 +273,7 @@ export default function FakeArtist() {
     revealShown,
     paths,
     drawPhase,
+    discussionEndsAt,
     votePassIndex,
     votePassShown,
     votes,
@@ -323,6 +325,7 @@ export default function FakeArtist() {
         revealShown: false,
         paths: [],
         drawPhase: { playerIdx: 0, round: 1 },
+        discussionEndsAt: null,
         votePassIndex: 0,
         votePassShown: true,
         votes: {},
@@ -363,7 +366,11 @@ export default function FakeArtist() {
       if (round === 1) {
         setSession((prev) => ({ ...prev, drawPhase: { playerIdx: 0, round: 2 } }));
       } else {
-        setSession((prev) => ({ ...prev, screen: "discussion" }));
+        setSession((prev) => ({
+          ...prev,
+          screen: "discussion",
+          discussionEndsAt: Date.now() + 180 * 1000,
+        }));
       }
     } else {
       setSession((prev) => ({ ...prev, drawPhase: { playerIdx: nextIdx, round } }));
@@ -408,13 +415,13 @@ export default function FakeArtist() {
   return (
     <div style={S.root}>
       <style>{`
-        @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes popIn { 0% { transform: scale(0.7); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
-        @keyframes floatBrush { 0%,100% { transform: translateY(0px) rotate(-8deg); } 50% { transform: translateY(-8px) rotate(-8deg); } }
-        @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
-        .fa-screen { animation: fadeIn 0.3s ease; }
-        .fa-hero-brush { animation: floatBrush 2.8s ease-in-out infinite; display:inline-block; }
+        @keyframes fa-pulse { from { opacity: 1; } to { opacity: 0.4; } }
+        @keyframes fa-fadeIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fa-popIn { 0% { transform: scale(0.7); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+        @keyframes fa-floatBrush { 0%,100% { transform: translateY(0px) rotate(-8deg); } 50% { transform: translateY(-8px) rotate(-8deg); } }
+        @keyframes fa-shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+        .fa-screen { animation: fa-fadeIn 0.3s ease; }
+        .fa-hero-brush { animation: fa-floatBrush 2.8s ease-in-out infinite; display:inline-block; }
       `}</style>
 
       {screen === "setup" && (
@@ -450,6 +457,7 @@ export default function FakeArtist() {
         <DiscussionScreen
           paths={paths}
           players={players}
+          endsAt={discussionEndsAt}
           onNext={() =>
             setSession((prev) => ({
               ...prev,
@@ -608,7 +616,7 @@ function SetupScreen({ onStart }) {
           WebkitBackgroundClip: "text",
           WebkitTextFillColor: "transparent",
           backgroundClip: "text",
-          animation: "shimmer 4s linear infinite",
+          animation: "fa-shimmer 4s linear infinite",
         }}>
           Фальшивий художник
         </h1>
@@ -841,7 +849,7 @@ function RoleRevealScreen({ player, gameWord, isFake, onHide, revealShown, setRe
             </button>
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14, animation: "popIn 0.35s ease" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, animation: "fa-popIn 0.35s ease" }}>
             {isFake ? (
               <div style={{ ...S.roleCard(player.color.hex), gap: 12, display: "flex", flexDirection: "column" }}>
                 <span style={S.fakeTag}>🎭 ТИ — ФАЛЬШИВИЙ ХУДОЖНИК!</span>
@@ -1134,14 +1142,29 @@ function DrawingScreen({ players, drawPhase, paths, setPaths, onDone, onUndo }) 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DISCUSSION SCREEN
 // ═══════════════════════════════════════════════════════════════════════════════
-function DiscussionScreen({ paths, players, onNext }) {
-  const [timeLeft, setTimeLeft] = useState(180);
+function DiscussionScreen({ paths, players, endsAt, onNext }) {
+  const [fallbackEndsAt] = useState(() => Date.now() + 180 * 1000);
+  const targetEndsAt = endsAt || fallbackEndsAt;
+  const [timeLeft, setTimeLeft] = useState(() =>
+    Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
+  );
   const canvasRef = useRef(null);
 
   useEffect(() => {
-    const id = setInterval(() => setTimeLeft((t) => (t > 0 ? t - 1 : 0)), 1000);
-    return () => clearInterval(id);
-  }, []);
+    const tick = () => {
+      setTimeLeft(Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000)));
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [targetEndsAt]);
 
   // Size + draw canvas on mount and resize / orientation change
   const pathsRef = useRef(paths);
@@ -1410,7 +1433,7 @@ function ResultsScreen({ players, fakeIndex, votes, gameWord, paths, onRestart }
   // ════════ STEP 1B — Сценарій Б: фальшивий виграє одразу → одразу слово ═════
   if (step === 1) {
     return (
-      <div className="fa-screen" style={{ display: "flex", flexDirection: "column", gap: 14, animation: "popIn 0.45s ease" }}>
+      <div className="fa-screen" style={{ display: "flex", flexDirection: "column", gap: 14, animation: "fa-popIn 0.45s ease" }}>
 
         {/* Fake artist reveal banner */}
         <div style={S.resultReveal}>
@@ -1536,7 +1559,7 @@ function ResultsScreen({ players, fakeIndex, votes, gameWord, paths, onRestart }
 
   // ════════ STEP 2 — word revealed + canvas ═════════════════════════════════
   return (
-    <div className="fa-screen" style={{ display: "flex", flexDirection: "column", gap: 14, animation: "popIn 0.4s ease" }}>
+    <div className="fa-screen" style={{ display: "flex", flexDirection: "column", gap: 14, animation: "fa-popIn 0.4s ease" }}>
 
       {/* Word reveal */}
       <div style={S.resultReveal}>

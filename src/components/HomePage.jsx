@@ -2,6 +2,17 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { markHomeVisited } from "../lib/localSession";
 
+function formatPlayersRange(minPlayers, maxPlayers) {
+  if (minPlayers && maxPlayers) {
+    return minPlayers === maxPlayers
+      ? `${minPlayers} гравців`
+      : `${minPlayers}–${maxPlayers} гравців`;
+  }
+  if (minPlayers) return `від ${minPlayers} гравців`;
+  if (maxPlayers) return `до ${maxPlayers} гравців`;
+  return null;
+}
+
 export default function HomePage({ games }) {
   useEffect(() => {
     markHomeVisited();
@@ -43,11 +54,12 @@ export default function HomePage({ games }) {
           )}
           <h2 className="game-card-title">{game.title}</h2>
           <p className="game-card-desc">{game.description}</p>
-          {(game.minPlayers || game.maxPlayers) && (
-            <span className="game-card-players">
-              👥 {game.minPlayers}–{game.maxPlayers} гравців
-            </span>
-          )}
+          {(() => {
+            const playersLabel = formatPlayersRange(game.minPlayers, game.maxPlayers);
+            return playersLabel ? (
+              <span className="game-card-players">👥 {playersLabel}</span>
+            ) : null;
+          })()}
           {visualTags && visualTags.length > 0 && (
             <div className="game-card-tags">
               {visualTags.map((t) => (

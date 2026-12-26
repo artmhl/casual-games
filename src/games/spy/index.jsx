@@ -49,17 +49,24 @@ function getRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function shuffle(array) {
-  const arr = [...array];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+function loadSpyWeights() {
+  const saved = loadLocalPref(GAME_SLUG, "weights", null);
+  if (saved && typeof saved === "object" && !Array.isArray(saved)) return saved;
+  try {
+    const legacy = JSON.parse(localStorage.getItem("spyWeights") || "null");
+    if (legacy && typeof legacy === "object" && !Array.isArray(legacy)) {
+      saveLocalPref(GAME_SLUG, "weights", legacy);
+      localStorage.removeItem("spyWeights");
+      return legacy;
+    }
+  } catch {
+    // Ігноруємо обмеження приватного режиму
   }
-  return arr;
+  return {};
 }
 
 function getWeightedSpies(players, count) {
-  let weights = JSON.parse(localStorage.getItem("spyWeights") || "{}");
+  const weights = { ...loadSpyWeights() };
   
   players.forEach(p => {
     if (weights[p] === undefined) weights[p] = 100;
@@ -91,7 +98,7 @@ function getWeightedSpies(players, count) {
       weights[p] = Math.min(300, weights[p] + 40);
     }
   });
-  localStorage.setItem("spyWeights", JSON.stringify(weights));
+  saveLocalPref(GAME_SLUG, "weights", weights);
 
   return chosenSpies;
 }
@@ -541,7 +548,7 @@ function HandoffScreen({ name, onReady }) {
 
 // ─── ПОКАЗ РОЛІ ───────────────────────────────────────────────────────────────
 
-function RoleScreen({ playerData, word, categoryName, mode, onNext }) {
+function RoleScreen({ playerData, word, categoryName, onNext }) {
   const isSpy = playerData.type === "spy";
   const isTraitor = playerData.type === "traitor";
 
@@ -611,7 +618,7 @@ function RoleScreen({ playerData, word, categoryName, mode, onNext }) {
 
 // ─── ТАЙМЕР ───────────────────────────────────────────────────────────────────
 
-function TimerScreen({ timerSeconds, total, onStop, categories }) {
+function TimerScreen({ timerSeconds, total, onStop }) {
   const pct = total > 0 ? timerSeconds / total : 0;
   const isUrgent = timerSeconds < 60 && timerSeconds > 0;
   const isDone = timerSeconds === 0;
