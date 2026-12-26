@@ -1511,7 +1511,8 @@ function ScoreboardScreen({ gameState, playerName, isHost, onToggleReady, onNext
       <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
         {sorted.map((p, i) => {
           const gained = delta[p.name]?.total || 0;
-          const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`;
+          const rank = sorted.findIndex((x) => (x.score || 0) === (p.score || 0)) + 1;
+          const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `${rank}.`;
           return (
             <div
               key={p.name}
@@ -1524,7 +1525,7 @@ function ScoreboardScreen({ gameState, playerName, isHost, onToggleReady, onNext
                 background: p.name === playerName ? "rgba(124,106,247,0.1)" : "transparent",
               }}
             >
-              <span style={{ fontSize: i < 3 ? "1.3rem" : "0.95rem", fontWeight: 800, width: 28, textAlign: "center", color: "var(--text2)" }}>
+              <span style={{ fontSize: rank <= 3 ? "1.3rem" : "0.95rem", fontWeight: 800, width: 28, textAlign: "center", color: "var(--text2)" }}>
                 {medal}
               </span>
               <span style={{ flex: 1, fontWeight: p.name === playerName ? 800 : 600 }}>
@@ -1578,19 +1579,23 @@ function ScoreboardScreen({ gameState, playerName, isHost, onToggleReady, onNext
 function FinalScreen({ gameState, playerName, isHost, onRestart }) {
   const players = gameState.players || [];
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
-  const winner = sorted[0];
+  const topScore = sorted[0]?.score || 0;
+  const winners = sorted.filter((p) => (p.score || 0) === topScore);
+  const isTie = winners.length > 1;
 
   function topBy(key) {
-    const best = [...players].sort((a, b) => (b[key] || 0) - (a[key] || 0))[0];
-    return best && (best[key] || 0) > 0 ? best : null;
+    const maxVal = Math.max(0, ...players.map((p) => p[key] || 0));
+    if (maxVal <= 0) return null;
+    const leaders = players.filter((p) => (p[key] || 0) === maxVal);
+    return { names: leaders.map((p) => p.name).join(", "), value: maxVal };
   }
 
   const awards = [
-    { icon: "🤥", title: "Головний аферист", p: topBy("fooledCount"), stat: (p) => `обдурив друзів ${p.fooledCount} раз(ів)` },
-    { icon: "🧠", title: "Детектор брехні", p: topBy("truthsFound"), stat: (p) => `вгадав правду ${p.truthsFound} раз(ів)` },
-    { icon: "😂", title: "Головний комік", p: topBy("likesReceived"), stat: (p) => `зібрав ${p.likesReceived} лайк(ів) за гумор` },
-    { icon: "🤡", title: "Довірлива душа", p: topBy("timesFooled"), stat: (p) => `купився на брехню ${p.timesFooled} раз(ів)` },
-  ].filter((a) => a.p);
+    { icon: "🤥", title: "Головний аферист", data: topBy("fooledCount"), stat: (v) => `обдурив друзів ${v} раз(ів)` },
+    { icon: "🧠", title: "Детектор брехні", data: topBy("truthsFound"), stat: (v) => `вгадав правду ${v} раз(ів)` },
+    { icon: "😂", title: "Головний комік", data: topBy("likesReceived"), stat: (v) => `зібрав ${v} лайк(ів) за гумор` },
+    { icon: "🤡", title: "Довірлива душа", data: topBy("timesFooled"), stat: (v) => `купився на брехню ${v} раз(ів)` },
+  ].filter((a) => a.data);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -1603,20 +1608,23 @@ function FinalScreen({ gameState, playerName, isHost, onRestart }) {
           border: "1px solid rgba(167,139,250,0.45)",
         }}
       >
-        <div style={{ fontSize: "3.5rem", marginBottom: 8 }}>🏆</div>
-        <div style={{ ...labelStyle, color: "#fbbf24", marginBottom: 6 }}>Переможець гри</div>
-        <h2 style={{ margin: "0 0 6px", fontSize: "1.9rem", fontWeight: 900 }}>
-          {winner?.name || "—"}
+        <div style={{ fontSize: "3.5rem", marginBottom: 8 }}>{isTie ? "🤝" : "🏆"}</div>
+        <div style={{ ...labelStyle, color: "#fbbf24", marginBottom: 6 }}>
+          {isTie ? "Нічия! Переможці гри" : "Переможець гри"}
+        </div>
+        <h2 style={{ margin: "0 0 6px", fontSize: isTie ? "1.6rem" : "1.9rem", fontWeight: 900, lineHeight: 1.25 }}>
+          {winners.length > 0 ? winners.map((w) => w.name).join(" та ") : "—"}
         </h2>
         <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--accent2)" }}>
-          {winner?.score || 0} очок
+          {topScore} очок
         </div>
       </div>
 
       {/* Повна таблиця */}
       <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
         {sorted.map((p, i) => {
-          const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`;
+          const rank = sorted.findIndex((x) => (x.score || 0) === (p.score || 0)) + 1;
+          const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `${rank}.`;
           return (
             <div
               key={p.name}
@@ -1629,7 +1637,7 @@ function FinalScreen({ gameState, playerName, isHost, onRestart }) {
                 background: p.name === playerName ? "rgba(124,106,247,0.1)" : "transparent",
               }}
             >
-              <span style={{ fontSize: i < 3 ? "1.3rem" : "0.95rem", fontWeight: 800, width: 28, textAlign: "center", color: "var(--text2)" }}>
+              <span style={{ fontSize: rank <= 3 ? "1.3rem" : "0.95rem", fontWeight: 800, width: 28, textAlign: "center", color: "var(--text2)" }}>
                 {medal}
               </span>
               <span style={{ flex: 1, fontWeight: p.name === playerName ? 800 : 600 }}>{p.name}</span>
@@ -1650,8 +1658,8 @@ function FinalScreen({ gameState, playerName, isHost, onRestart }) {
               <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--accent2)", letterSpacing: "0.05em" }}>
                 {a.title}
               </div>
-              <div style={{ fontWeight: 800, fontSize: "1rem" }}>{a.p.name}</div>
-              <div style={{ fontSize: "0.78rem", color: "var(--text2)", lineHeight: 1.3 }}>{a.stat(a.p)}</div>
+              <div style={{ fontWeight: 800, fontSize: "1rem" }}>{a.data.names}</div>
+              <div style={{ fontSize: "0.78rem", color: "var(--text2)", lineHeight: 1.3 }}>{a.stat(a.data.value)}</div>
             </div>
           ))}
         </div>
