@@ -18,16 +18,17 @@ src/games/registry.js          ← запис із тегом "мультипл�
 
 ## Архітектура: Стандарт vs Escape Hatch
 
-1. **Стандарт за замовчуванням:** використовуй платформний хук `src/lib/useMultiplayerRoom.js` + спільні компоненти `<RoomStatusBanner />`, `<RoomLeaveButton />` і `<RoomCodeCard />`. Хук вже бере на себе Realtime-підписку, мобільний reconnect (`visibilitychange`/`online`/`offline`/`pageshow`), 5с fallback-polling, `PGRST116` vs мережеву помилку, `lobbyExpiresAt`, 5-хв heartbeat хоста, автозавершення при `≤ 1` гравці, `cleanupStaleRooms` і race-safe оновлення (`patchRoom`).
+1. **Стандарт за замовчуванням:** використовуй платформний хук `src/lib/useMultiplayerRoom.js` + спільні компоненти `<RoomJoinForm />`, `<RoomStatusBanner />`, `<RoomLeaveButton />` і `<RoomCodeCard />`. Хук вже бере на себе Realtime-підписку, мобільний reconnect (`visibilitychange`/`online`/`offline`/`pageshow`), 5с fallback-polling, `PGRST116` vs мережеву помилку, `lobbyExpiresAt`, 5-хв heartbeat хоста, автозавершення при `≤ 1` гравці, `cleanupStaleRooms` і race-safe оновлення (`patchRoom`).
 2. **Вільний `JoinScreen`:** стартовий екран підключення **не замикається** в жорстку оболонку — гра вільно додає власний дизайн, налаштування, режими та форми, викликаючи `createRoom(...)` і `joinRoom(...)`.
 3. **Escape hatch (аварійний вихід):** нижній рівень (`src/lib/supabase.js` і `src/lib/roomSession.js`) залишається публічним. Якщо гра потребує нестандартної мережевої моделі (наприклад, специфічних каналів Broadcast/Presence, додаткових запитів до БД або власної логіки життєвого циклу), **дозволено** перевизначати опції `useMultiplayerRoom`, поєднувати хук із прямими викликами `supabase` (як у `fake-fact`), або працювати напряму через `roomSession.js` + `supabase.js` — без жодних змін у ядрі платформи.
 
 ---
 
-## Платформний API (`useMultiplayerRoom`, `RoomStatusBanner`, `RoomLeaveButton`, `RoomCodeCard`)
+## Платформний API (`useMultiplayerRoom`, `RoomJoinForm`, `RoomStatusBanner`, `RoomLeaveButton`, `RoomCodeCard`)
 
 ```js
 import { useMultiplayerRoom, generateRoomCode } from "../../lib/useMultiplayerRoom";
+import RoomJoinForm from "../../components/RoomJoinForm";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
 import RoomCodeCard from "../../components/RoomCodeCard";
@@ -68,6 +69,10 @@ const {
   setGameState,    // escape hatch для локальних оновлень
   isHost,          // gameState?.host === playerName
   inRoom,          // Boolean(roomCode)
+  minPlayers,
+  maxPlayers,
+  codeLength,      // передається в RoomJoinForm
+  codeAlphabet,    // передається в RoomJoinForm (визначає, чи дозволені цифри)
   busy,            // true під час createRoom / joinRoom
   error,           // рядок помилки або ""
   setError,
@@ -106,6 +111,7 @@ await patchRoom(
 
 ### Спільні UI-компоненти
 
+- `<RoomJoinForm playerName={...} setPlayerName={...} onCreate={...} onJoin={(code) => ...} error={...} onClearError={() => setError("")} busy={...} codeLength={...} codeAlphabet={...} createButtonStyle={...} />` — уніфікована форма імені, створення й входу за кодом із валідацією довжини, фільтром символів, пасивними станами кнопок і підказками (hero та `<GameRules />` лишаються вільними у грі).
 - `<RoomStatusBanner status={connStatus} onRetry={forceReconnect} style={...} />` — банер втрати мережі / перепідключення.
 - `<RoomLeaveButton isHost={isHost} onLeave={leaveRoom} hostConfirm="..." playerConfirm="..." />` — портал кнопки `🗑 Розпустити` / `🚪 Вийти` у `#game-header-action`.
 - `<RoomCodeCard code={roomCode} />` — єдина клікабельна картка коду кімнати в лобі з копіюванням у буфер обміну та підтвердженням `✓ Код скопійовано!`.
@@ -120,9 +126,9 @@ await patchRoom(
 > - [src/games/fake-fact/index.jsx](../src/games/fake-fact/index.jsx) — кастомний `createPlayer`, `patchRoom` з `verify` і поєднання з прямими викликами `supabase`.
 
 ```jsx
-import { useState } from "react";
 import { useMultiplayerRoom } from "../../lib/useMultiplayerRoom";
 import GameRules from "../../components/GameRules";
+import RoomJoinForm from "../../components/RoomJoinForm";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
 import RoomCodeCard from "../../components/RoomCodeCard";
@@ -136,27 +142,18 @@ const GAME_RULES = [
   { icon: "🔄", title: "Хід раунду", items: ["Крок 1...", "Крок 2..."] },
 ];
 
-const inputStyle = {
-  padding: 12,
-  borderRadius: "var(--radius-sm)",
-  background: "var(--bg2)",
-  border: "1px solid var(--bg3)",
-  color: "var(--text)",
-  fontSize: 16,
-  width: "100%",
-  boxSizing: "border-box",
-};
-
 export default function MyMultiplayerGame() {
-  const [codeInput, setCodeInput] = useState("");
   const {
     roomCode,
     playerName,
     setPlayerName,
     gameState,
     isHost,
+    codeLength,
+    codeAlphabet,
     busy,
     error,
+    setError,
     connStatus,
     createRoom,
     joinRoom,
@@ -183,42 +180,22 @@ export default function MyMultiplayerGame() {
     },
   });
 
-  // 1. Вільний екран підключення (можна кастомізувати під гру)
+  // 1. Вільний екран підключення (можна кастомізувати hero й додавати власні секції)
   if (!roomCode) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <GameRules sections={GAME_RULES} />
-        <input
-          placeholder="Твоє ім'я"
-          value={playerName}
-          onChange={(e) => setPlayerName(e.target.value)}
-          style={inputStyle}
+        <RoomJoinForm
+          playerName={playerName}
+          setPlayerName={setPlayerName}
+          onCreate={() => createRoom()}
+          onJoin={(code) => joinRoom(playerName, code)}
+          error={error}
+          onClearError={() => setError("")}
+          busy={busy}
+          codeLength={codeLength}
+          codeAlphabet={codeAlphabet}
         />
-        <button
-          className="btn-primary"
-          onClick={() => createRoom()}
-          disabled={!playerName.trim() || busy}
-        >
-          Створити кімнату
-        </button>
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            placeholder="Код кімнати"
-            value={codeInput}
-            onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-            style={{ ...inputStyle, textTransform: "uppercase" }}
-            maxLength={4}
-          />
-          <button
-            className="btn-secondary"
-            onClick={() => joinRoom(playerName, codeInput)}
-            disabled={!playerName.trim() || codeInput.trim().length < 4 || busy}
-            style={{ width: "auto", padding: "0 16px", whiteSpace: "nowrap" }}
-          >
-            Увійти
-          </button>
-        </div>
-        {error && <p style={{ color: "#ef4444", margin: 0 }}>{error}</p>}
       </div>
     );
   }
@@ -324,7 +301,7 @@ create table rooms (
 
 - [ ] Зареєстровано в `src/games/registry.js` із системним тегом `"мультиплеєр"`.
 - [ ] Використано `useMultiplayerRoom(GAME_SLUG, options)` (або обґрунтований escape hatch через `roomSession.js` + `supabase.js`).
-- [ ] На екранах активної кімнати підключено `<RoomLeaveButton />` і `<RoomStatusBanner />`, у лобі — `<RoomCodeCard code={roomCode} />`, а на `JoinScreen` — `<GameRules />`.
+- [ ] На екранах активної кімнати підключено `<RoomLeaveButton />` і `<RoomStatusBanner />`, у лобі — `<RoomCodeCard code={roomCode} />`, а на `JoinScreen` — `<GameRules />` і `<RoomJoinForm />`.
 - [ ] Усі одночасні дії гравців (голоси, відповіді, готовність) записуються через `patchRoom`, щоб уникнути race condition у JSONB.
 - [ ] В `onPlayerLeave` очищаються специфічні поля гри (голоси, ролі, статуси), а таймери зберігають кінцевий timestamp (`endsAt`) у `gameState`.
 - [ ] При перезапуску в лобі (`handleRestart`) оновлюється `lobbyExpiresAt`.

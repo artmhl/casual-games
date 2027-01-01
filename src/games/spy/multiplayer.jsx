@@ -7,6 +7,7 @@ import { loadLocalPref, saveLocalPref } from "../../lib/localSession";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
 import RoomCodeCard from "../../components/RoomCodeCard";
+import RoomJoinForm from "../../components/RoomJoinForm";
 import {
   categories as CATEGORIES,
   gadgets as GADGETS,
@@ -129,18 +130,6 @@ const lbl = (color = "var(--text2)") => ({
   letterSpacing: "0.08em",
   marginBottom: 10,
 });
-
-const inputStyle = {
-  padding: 12,
-  borderRadius: "var(--radius-sm)",
-  background: "var(--bg2)",
-  border: "1px solid var(--bg3)",
-  color: "var(--text)",
-  fontSize: 16,
-  width: "100%",
-  boxSizing: "border-box",
-  outline: "none",
-};
 
 // ─── СИНХРОНІЗОВАНИЙ ТАЙМЕР ───────────────────────────────────────────────────
 
@@ -443,7 +432,6 @@ function CollapsibleMyRole({ roleData, word, categoryName, spyNames }) {
 // ─── ГОЛОВНИЙ КОМПОНЕНТ ───────────────────────────────────────────────────────
 
 export default function SpyMultiplayer() {
-  const [codeInput, setCodeInput] = useState("");
   const [hideRoleCard, setHideRoleCard] = useState(false);
 
   const {
@@ -452,8 +440,11 @@ export default function SpyMultiplayer() {
     setPlayerName,
     gameState,
     isHost,
+    codeLength,
+    codeAlphabet,
     busy,
     error,
+    setError,
     connStatus,
     createRoom,
     joinRoom,
@@ -728,97 +719,18 @@ export default function SpyMultiplayer() {
           </p>
         </div>
 
-        <div style={card({ display: "flex", flexDirection: "column", gap: 8 })}>
-          <label style={{ ...lbl(), marginBottom: 2 }}>Твоє ім'я</label>
-          <input
-            placeholder="Як тебе звати?"
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            maxLength={18}
-            autoComplete="off"
-            style={{ ...inputStyle, background: "var(--bg3)" }}
-          />
-        </div>
-
-        <button
-          className="btn-primary"
-          onClick={() => createRoom()}
-          disabled={!playerName.trim() || busy}
-          style={{
-            background:
-              playerName.trim() && !busy
-                ? "linear-gradient(135deg, #3b82f6, #8b5cf6)"
-                : undefined,
-            minHeight: 52,
-          }}
-        >
-          {busy ? "Підключення..." : "🏠 Створити кімнату"}
-        </button>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ flex: 1, height: 1, background: "var(--bg3)" }} />
-          <span style={{ color: "var(--text2)", fontSize: "0.85rem" }}>
-            або приєднайся за кодом
-          </span>
-          <div style={{ flex: 1, height: 1, background: "var(--bg3)" }} />
-        </div>
-
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            placeholder="XXXX"
-            value={codeInput}
-            onChange={(e) =>
-              setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
-            }
-            onKeyDown={(e) =>
-              e.key === "Enter" &&
-              playerName.trim() &&
-              codeInput.trim().length >= 4 &&
-              joinRoom(playerName, codeInput)
-            }
-            maxLength={4}
-            size={4}
-            autoComplete="off"
-            style={{
-              ...inputStyle,
-              flex: 1,
-              minWidth: 0,
-              textAlign: "center",
-              letterSpacing: "0.25em",
-              fontWeight: 700,
-              textTransform: "uppercase",
-            }}
-          />
-          <button
-            className="btn-secondary"
-            onClick={() => joinRoom(playerName, codeInput)}
-            disabled={!playerName.trim() || codeInput.trim().length < 4 || busy}
-            style={{
-              width: "auto",
-              padding: "0 20px",
-              minHeight: 48,
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-          >
-            Увійти →
-          </button>
-        </div>
-
-        {error && (
-          <div
-            style={{
-              background: "rgba(239,68,68,0.1)",
-              border: "1px solid rgba(239,68,68,0.3)",
-              borderRadius: "var(--radius-sm)",
-              padding: "12px 16px",
-            }}
-          >
-            <p style={{ color: "#f87171", margin: 0, fontSize: "0.9rem", fontWeight: 600 }}>
-              ⚠️ {error}
-            </p>
-          </div>
-        )}
+        <RoomJoinForm
+          playerName={playerName}
+          setPlayerName={setPlayerName}
+          onCreate={() => createRoom()}
+          onJoin={(code) => joinRoom(playerName, code)}
+          error={error}
+          onClearError={() => setError("")}
+          busy={busy}
+          codeLength={codeLength}
+          codeAlphabet={codeAlphabet}
+          createButtonStyle={{ background: "linear-gradient(135deg, #3b82f6, #8b5cf6)" }}
+        />
       </div>
     );
   }

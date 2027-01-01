@@ -24,9 +24,19 @@ const DEFAULT_HEARTBEAT_MS = 5 * 60 * 1000; // 5 хв
 const DEFAULT_STALE_ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 год
 const DEFAULT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // без I/O; сумісно з A-Z фільтрами
 
+function pluralSymbols(n) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "символ";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "символи";
+  return "символів";
+}
+
 const DEFAULT_MESSAGES = {
   noConfig: "Онлайн-режим недоступний: не налаштовано підключення до Supabase.",
   networkError: "Немає з'єднання з сервером.",
+  missingName: "Спочатку введи своє ім'я.",
+  invalidCode: (len) => `Код кімнати має містити ${len} ${pluralSymbols(len)}.`,
   createError: "Помилка створення кімнати. Спробуй ще раз.",
   roomNotFound: "Кімнату не знайдено.",
   gameAlreadyStarted: "Гра вже почалася.",
@@ -527,7 +537,11 @@ export function useMultiplayerRoom(gameSlug, options = {}) {
       const cfg = configRef.current;
       const rawName = typeof nameOverride === "string" ? nameOverride : playerName;
       const name = String(rawName || "").trim();
-      if (!name || busyRef.current) return { ok: false };
+      if (busyRef.current) return { ok: false };
+      if (!name) {
+        setError(cfg.messages.missingName);
+        return { ok: false, error: cfg.messages.missingName };
+      }
 
       if (!supabase) {
         setError(cfg.messages.noConfig);
@@ -589,7 +603,19 @@ export function useMultiplayerRoom(gameSlug, options = {}) {
       const rawName = typeof nameOverride === "string" ? nameOverride : playerName;
       const name = String(rawName || "").trim();
       const code = String(typeof codeOverride === "string" ? codeOverride : "").trim().toUpperCase();
-      if (!name || !code || busyRef.current) return { ok: false };
+      if (busyRef.current) return { ok: false };
+      if (!name) {
+        setError(cfg.messages.missingName);
+        return { ok: false, error: cfg.messages.missingName };
+      }
+      if (code.length < cfg.codeLength) {
+        const msg =
+          typeof cfg.messages.invalidCode === "function"
+            ? cfg.messages.invalidCode(cfg.codeLength)
+            : cfg.messages.invalidCode;
+        setError(msg);
+        return { ok: false, error: msg };
+      }
 
       if (!supabase) {
         setError(cfg.messages.noConfig);
@@ -728,6 +754,8 @@ export function useMultiplayerRoom(gameSlug, options = {}) {
     inRoom,
     minPlayers,
     maxPlayers,
+    codeLength,
+    codeAlphabet,
     busy,
     error,
     setError,

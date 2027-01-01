@@ -425,7 +425,7 @@ a {
   width: 100%;
 }
 
-.btn-primary:active {
+.btn-primary:active:not(:disabled) {
   opacity: 0.85;
   transform: scale(0.97);
 }
@@ -447,14 +447,21 @@ a {
   border-radius: var(--radius);
   border: 1px solid var(--bg3);
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s;
+  transition: opacity 0.15s, border-color 0.15s, background 0.15s, transform 0.15s;
   -webkit-user-select: none;
   user-select: none;
   text-align: center;
   width: 100%;
 }
 
-.btn-secondary:active {
+.btn-secondary:active:not(:disabled) {
   border-color: var(--accent);
   transform: scale(0.97);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.4;
+  color: var(--text2);
+  cursor: not-allowed;
+  transform: none;
 }

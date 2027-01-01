@@ -4,6 +4,7 @@ import GameRules from "../../components/GameRules";
 import RoomStatusBanner from "../../components/RoomStatusBanner";
 import RoomLeaveButton from "../../components/RoomLeaveButton";
 import RoomCodeCard from "../../components/RoomCodeCard";
+import RoomJoinForm from "../../components/RoomJoinForm";
 
 const GAME_SLUG = "mafia";
 
@@ -471,20 +472,17 @@ const MAFIA_RULES = [
   },
 ];
 
-function JoinScreen({ onCreateRoom, onJoinRoom, error }) {
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function doCreate() {
-    if (!name.trim() || loading) return;
-    setLoading(true); await onCreateRoom(name.trim()); setLoading(false);
-  }
-  async function doJoin() {
-    if (!name.trim() || code.length < 4 || loading) return;
-    setLoading(true); await onJoinRoom(name.trim(), code.toUpperCase().trim()); setLoading(false);
-  }
-
+function JoinScreen({
+  playerName,
+  setPlayerName,
+  onCreateRoom,
+  onJoinRoom,
+  error,
+  onClearError,
+  busy,
+  codeLength,
+  codeAlphabet,
+}) {
   return (
     <div style={{ ...S.col, animation: "maf-fadeIn 0.4s ease" }}>
       <div style={{ ...S.center, paddingTop: 8 }}>
@@ -495,43 +493,18 @@ function JoinScreen({ onCreateRoom, onJoinRoom, error }) {
 
       <GameRules sections={MAFIA_RULES} />
 
-      <div style={{ ...S.card, display: "flex", flexDirection: "column", gap: 8 }}>
-        <label style={S.label}>Твоє ім'я</label>
-        <input placeholder="Як тебе звати?" value={name}
-          onChange={e => setName(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && doCreate()}
-          style={S.input} maxLength={18} autoComplete="off" />
-      </div>
-
-      <button className="btn-primary" onClick={doCreate} disabled={!name.trim() || loading}
-        style={{ background: "linear-gradient(135deg,#7c6af7,#a78bfa)" }}>
-        {loading ? "⏳ Підключення..." : "🏠 Створити кімнату"}
-      </button>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ flex: 1, height: 1, background: "var(--bg3)" }} />
-        <span style={{ ...S.sub, fontSize: "0.8rem" }}>або</span>
-        <div style={{ flex: 1, height: 1, background: "var(--bg3)" }} />
-      </div>
-
-      <div style={{ display: "flex", gap: 8 }}>
-        <input placeholder="XXXX" value={code}
-          onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
-          onKeyDown={e => e.key === "Enter" && doJoin()}
-          style={{ ...S.input, letterSpacing: "0.25em", fontWeight: 700, textAlign: "center", flex: 1, minWidth: 0 }}
-          maxLength={4} size={4} autoComplete="off" />
-        <button className="btn-secondary" onClick={doJoin}
-          disabled={!name.trim() || code.length < 4 || loading}
-          style={{ width: "auto", padding: "0 20px", whiteSpace: "nowrap", flexShrink: 0 }}>
-          Увійти →
-        </button>
-      </div>
-
-      {error && (
-        <div style={{ background: "rgba(252,92,92,0.1)", border: "1px solid rgba(252,92,92,0.3)", borderRadius: "var(--radius-sm)", padding: "12px 16px" }}>
-          <p style={{ color: "#fc5c5c", margin: 0, fontSize: "0.9rem" }}>⚠️ {error}</p>
-        </div>
-      )}
+      <RoomJoinForm
+        playerName={playerName}
+        setPlayerName={setPlayerName}
+        onCreate={() => onCreateRoom(playerName)}
+        onJoin={(code) => onJoinRoom(playerName, code)}
+        error={error}
+        onClearError={onClearError}
+        busy={busy}
+        codeLength={codeLength}
+        codeAlphabet={codeAlphabet}
+        createButtonStyle={{ background: "linear-gradient(135deg,#7c6af7,#a78bfa)" }}
+      />
     </div>
   );
 }
@@ -1186,10 +1159,15 @@ export default function MafiaGame() {
   const {
     roomCode,
     playerName,
+    setPlayerName,
     gameState,
     isHost,
     inRoom,
+    codeLength,
+    codeAlphabet,
+    busy,
     error,
+    setError,
     connStatus,
     createRoom,
     joinRoom,
@@ -1330,7 +1308,21 @@ export default function MafiaGame() {
   }
 
   /* ── Render ──────────────────────────────────────── */
-  if (!inRoom) return <JoinScreen onCreateRoom={handleCreate} onJoinRoom={handleJoin} error={error} />;
+  if (!inRoom) {
+    return (
+      <JoinScreen
+        playerName={playerName}
+        setPlayerName={setPlayerName}
+        onCreateRoom={handleCreate}
+        onJoinRoom={handleJoin}
+        error={error}
+        onClearError={() => setError("")}
+        busy={busy}
+        codeLength={codeLength}
+        codeAlphabet={codeAlphabet}
+      />
+    );
+  }
 
   if (!gameState) return (
     <div style={{ ...S.center, padding: "40px 0", gap: 16 }}>
