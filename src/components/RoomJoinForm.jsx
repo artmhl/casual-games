@@ -136,7 +136,7 @@ export default function RoomJoinForm({
     codeHint = `⌨️ ${invalidCharHint}`;
     codeHintColor = "#fbbf24";
   } else if (showCodeMissingName) {
-    codeHint = "⚠️ Спочатку введи своє ім'я вище";
+    codeHint = "⚠️ Введи своє ім'я вище";
     codeHintColor = "#fbbf24";
   } else if (showCodeError) {
     codeHint = `Код має містити ${codeLength} ${pluralSymbols(codeLength)} (введено ${code.length})`;
@@ -200,18 +200,6 @@ export default function RoomJoinForm({
             borderColor: showNameError ? "rgba(239,68,68,0.7)" : "var(--bg3)",
           }}
         />
-        {!hasName && (
-          <p
-            style={{
-              margin: 0,
-              fontSize: "0.8rem",
-              lineHeight: 1.35,
-              color: showNameError ? "#f87171" : "var(--text2)",
-            }}
-          >
-            Введи ім'я, щоб створити кімнату або приєднатися
-          </p>
-        )}
       </div>
 
       {/* Створити кімнату */}
@@ -299,10 +287,10 @@ export default function RoomJoinForm({
               minHeight: 50,
               ...(canJoin
                 ? {
-                    borderColor: "var(--accent)",
-                    background: "rgba(124,106,247,0.16)",
-                    color: "var(--text)",
-                  }
+                  borderColor: "var(--accent)",
+                  background: "rgba(124,106,247,0.16)",
+                  color: "var(--text)",
+                }
                 : null),
             }}
           >
